@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feedback &amp; Surveys — Pickle Cue Pickleball Club</title>
+<meta name="description" content="Help shape Pickle Cue: take two quick anonymous surveys and share feedback. No name or email needed.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#17321f">
+<link rel="icon" href="assets/logo.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Montserrat:ital,wght@0,400;0,600;0,700;1,700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --cream: #fcf8ee;
+    --cream-2: #f4eedd;
+    --green: #17321f;
+    --green-2: #24472f;
+    --yellow: #f4c22b;
+    --ink: #1c2a20;
+    --muted: #55645a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--cream); color: var(--ink); font-family: "Montserrat", system-ui, sans-serif; line-height: 1.6; }
+  a { color: inherit; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 0 20px; }
+
+  nav { background: rgba(252, 248, 238, 0.94); border-bottom: 1px solid rgba(23, 50, 31, 0.12); }
+  nav .wrap { max-width: 1040px; display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  .brand { font-family: "DM Serif Display", serif; font-size: 1.4rem; color: var(--green); text-decoration: none; letter-spacing: 0.02em; }
+  .brand span { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--yellow); margin-right: 8px; vertical-align: middle; }
+  nav a.back { text-decoration: none; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--green); }
+  nav a.back:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--yellow); text-decoration-thickness: 3px; }
+
+  main { padding: 56px 0 72px; }
+  .eyebrow { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.24em; text-transform: uppercase; color: var(--green-2); display: flex; align-items: center; gap: 12px; }
+  .eyebrow::before { content: ""; width: 28px; height: 2px; background: var(--green); }
+  h1 { font-family: "DM Serif Display", serif; font-weight: 400; font-size: clamp(2rem, 5vw, 2.8rem); line-height: 1.1; color: var(--green); margin: 10px 0 16px; }
+  .sub { color: var(--muted); margin: 0 0 32px; }
+
+  section.block { background: #fff; border: 1px solid rgba(23, 50, 31, 0.12); border-radius: 18px; padding: 28px; }
+  label { display: block; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--green-2); margin-bottom: 8px; }
+  select, textarea {
+    width: 100%; font: inherit; color: var(--ink); background: var(--cream);
+    border: 1px solid rgba(23, 50, 31, 0.25); border-radius: 12px; padding: 12px 14px; margin-bottom: 22px;
+  }
+  textarea { min-height: 160px; resize: vertical; }
+  select:focus, textarea:focus { outline: 3px solid var(--yellow); outline-offset: 1px; }
+  .count { text-align: right; font-size: 0.8rem; color: var(--muted); margin: -16px 0 18px; }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+  .btn {
+    display: inline-block; padding: 14px 26px; border-radius: 999px; cursor: pointer; font-family: inherit;
+    font-weight: 700; font-size: 0.85rem; letter-spacing: 0.12em; text-transform: uppercase;
+    border: 2px solid var(--green); background: var(--green); color: var(--cream); transition: transform .15s, background .15s;
+  }
+  .btn:hover { transform: translateY(-2px); background: var(--green-2); }
+  .btn:disabled { opacity: .6; cursor: wait; transform: none; }
+
+  .note { font-size: 0.85rem; color: var(--muted); margin: 18px 0 0; }
+  .msg { display: none; border-radius: 12px; padding: 14px 16px; margin-top: 18px; font-weight: 600; }
+  .msg.ok { display: block; background: #e3f2dc; color: var(--green); }
+  .msg.err { display: block; background: #fde2dc; color: #7a2418; }
+
+
+  h2 { font-family: "DM Serif Display", serif; font-weight: 400; font-size: 1.9rem; line-height: 1.15; color: var(--green); margin: 0 0 8px; }
+  .block { margin-top: 32px; scroll-margin-top: 20px; }
+  .send { margin-top: 32px; }
+  .shirt { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid rgba(23,50,31,.12); margin-bottom: 22px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 22px; }
+  legend { padding: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--green-2); margin-bottom: 8px; }
+  .opt { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 8px; background: var(--cream); border: 1px solid rgba(23,50,31,.2); border-radius: 12px; cursor: pointer; font-size: .95rem; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink); }
+  .opt:hover { border-color: var(--green-2); }
+  .opt input { accent-color: var(--green); width: 18px; height: 18px; margin: 0; flex: none; }
+  .scale { display: flex; gap: 8px; }
+  .scale .opt { flex: 1; justify-content: center; margin: 0; padding: 10px 0; font-weight: 700; }
+  .scale-lbl { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); margin-top: 6px; }
+  .compare { width: 100%; border-collapse: collapse; margin: 0 0 22px; font-size: .9rem; }
+  .compare th, .compare td { text-align: left; padding: 9px 10px; border-bottom: 1px dashed rgba(23,50,31,.2); }
+  .compare th { font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; color: var(--green-2); }
+  .compare td:first-child { color: var(--muted); }
+  .compare td:last-child { font-weight: 700; color: var(--green); }
+  .tradeoff { background: #fff3c4; border-radius: 12px; padding: 12px 14px; font-size: .9rem; margin: 0 0 22px; }
+  .jump { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+  .jump a { font-size: .75rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; text-decoration: none; color: var(--green); border: 2px solid var(--green); border-radius: 999px; padding: 8px 16px; }
+  .jump a:hover { background: var(--cream-2); }
+
+  footer { border-top: 1px solid rgba(23,50,31,.12); padding: 28px 0 40px; text-align: center; font-size: .85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="./"><span></span>Pickle Cue</a>
+    <a class="back" href="./">&larr; Back to site</a>
+  </div>
+</nav>
+
+<main>
+  <div class="wrap">
+    <div class="eyebrow">Your voice</div>
+    <h1>Feedback &amp; surveys</h1>
+    <p class="sub">Help shape Pickle Cue. Everything here is anonymous. We never ask for your name or email. Answer any or all sections, then send once at the bottom.</p>
+    <div class="jump"><a href="#shirt">T-shirt survey</a><a href="#rotation">Open play survey</a><a href="#feedback">Feedback</a></div>
+
+    <form id="survey" action="https://api.web3forms.com/submit" method="POST">
+    <input type="hidden" name="access_key" value="132ba8cb-2d63-4852-b057-ae1209a0a86f">
+    <input type="hidden" name="subject" value="New response: Pickle Cue surveys &amp; feedback">
+    <input type="hidden" name="from_name" value="Pickle Cue Survey">
+    <input type="checkbox" name="botcheck" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <section class="block" id="shirt">
+      <h2>What do you think of our club shirt?</h2>
+      <p class="sub">Here's the design we're considering. The front has the crossed cues and ball, the back has the Pickle Cue name.</p>
+      <img class="shirt" src="assets/tshirt.jpg" alt="Pickle Cue club shirt design: pink and white jersey, crossed cue sticks and pickleball on the front, Pickle Cue Pickleball Club Break &amp; Drive on the back" width="1200" height="800">
+        <fieldset>
+          <legend>How much do you like the design?</legend>
+          <div class="scale"><label class="opt"><input type="radio" name="shirt_rating" value="1"> 1</label><label class="opt"><input type="radio" name="shirt_rating" value="2"> 2</label><label class="opt"><input type="radio" name="shirt_rating" value="3"> 3</label><label class="opt"><input type="radio" name="shirt_rating" value="4"> 4</label><label class="opt"><input type="radio" name="shirt_rating" value="5"> 5</label></div>
+          <div class="scale-lbl"><span>1 = Not for me</span><span>5 = Love it</span></div>
+        </fieldset>
+        <fieldset>
+          <legend>Would you buy one?</legend>
+          <label class="opt"><input type="radio" name="shirt_buy" value="Yes, definitely"> Yes, definitely</label>
+          <label class="opt"><input type="radio" name="shirt_buy" value="Maybe, depends on the price"> Maybe, depends on the price</label>
+          <label class="opt"><input type="radio" name="shirt_buy" value="No"> No</label>
+        </fieldset>
+        <fieldset>
+          <legend>What would you change? (pick any)</legend>
+          <label class="opt"><input type="checkbox" name="shirt_change" value="Colors"> Colors</label>
+          <label class="opt"><input type="checkbox" name="shirt_change" value="Front design"> Front design</label>
+          <label class="opt"><input type="checkbox" name="shirt_change" value="Back design"> Back design</label>
+          <label class="opt"><input type="checkbox" name="shirt_change" value="Fit / style"> Fit / style</label>
+          <label class="opt"><input type="checkbox" name="shirt_change" value="Nothing, it's great"> Nothing, it's great</label>
+        </fieldset>
+        <fieldset>
+          <legend>What would you pay?</legend>
+          <label class="opt"><input type="radio" name="shirt_price" value="Under ₱400"> Under ₱400</label>
+          <label class="opt"><input type="radio" name="shirt_price" value="₱400 – ₱600"> ₱400 – ₱600</label>
+          <label class="opt"><input type="radio" name="shirt_price" value="₱600 – ₱800"> ₱600 – ₱800</label>
+          <label class="opt"><input type="radio" name="shirt_price" value="Over ₱800"> Over ₱800</label>
+        </fieldset>
+        <label for="shirt_notes">Other comments (optional)</label>
+        <textarea id="shirt_notes" name="shirt_comments" maxlength="1000" style="min-height:100px" placeholder="Anything else about the shirt?"></textarea>
+    </section>
+
+    <section class="block" id="rotation">
+      <h2>Fast-rotation, skill-based open play</h2>
+      <p class="sub">We're thinking of trying a new open play format alongside the regular one. Here's how they compare:</p>
+      <table class="compare">
+        <tr><th></th><th>Regular</th><th>Fast rotation</th></tr>
+        <tr><td>Players per court</td><td>12</td><td>8</td></tr>
+        <tr><td>Fee per head</td><td>₱100</td><td>₱150</td></tr>
+        <tr><td>Schedule</td><td>5–11 PM</td><td>5–11 PM</td></tr>
+        <tr><td>Play pattern</td><td>Longer waits</td><td>Play a game, rest 1 game, play again</td></tr>
+        <tr><td>Grouping</td><td>Mixed</td><td>By skill level</td></tr>
+      </table>
+      <p class="tradeoff" style="margin-bottom:12px"><strong>Not daily:</strong> if this goes ahead, fast rotation would run only on scheduled nights, which we'll announce in advance. Regular open play stays as is.</p>
+      <p class="tradeoff"><strong>The trade-off:</strong> fewer slots per court and fewer chances to socialize, in exchange for more playing time against players of your level.</p>
+        <fieldset>
+          <legend>Would you join fast-rotation open play?</legend>
+          <label class="opt"><input type="radio" name="rotation_join" value="Yes, I'd prefer it"> Yes, I'd prefer it</label>
+          <label class="opt"><input type="radio" name="rotation_join" value="Sometimes, I'd mix both"> Sometimes, I'd mix both</label>
+          <label class="opt"><input type="radio" name="rotation_join" value="No, I'd stick to regular open play"> No, I'd stick to regular open play</label>
+        </fieldset>
+        <fieldset>
+          <legend>Is ₱150 per head fair for this format?</legend>
+          <label class="opt"><input type="radio" name="rotation_price" value="Yes, fair"> Yes, fair</label>
+          <label class="opt"><input type="radio" name="rotation_price" value="Only if it were cheaper (₱120–₱130)"> Only if it were cheaper (₱120–₱130)</label>
+          <label class="opt"><input type="radio" name="rotation_price" value="Too much for me"> Too much for me</label>
+        </fieldset>
+        <fieldset>
+          <legend>What's your skill level?</legend>
+          <label class="opt"><input type="radio" name="rotation_skill" value="Beginner"> Beginner</label>
+          <label class="opt"><input type="radio" name="rotation_skill" value="Intermediate"> Intermediate</label>
+          <label class="opt"><input type="radio" name="rotation_skill" value="Advanced"> Advanced</label>
+        </fieldset>
+        <fieldset>
+          <legend>What matters most to you? (pick any)</legend>
+          <label class="opt"><input type="checkbox" name="rotation_matters" value="More playing time"> More playing time</label>
+          <label class="opt"><input type="checkbox" name="rotation_matters" value="Fair, skill-matched games"> Fair, skill-matched games</label>
+          <label class="opt"><input type="checkbox" name="rotation_matters" value="Meeting new people"> Meeting new people</label>
+          <label class="opt"><input type="checkbox" name="rotation_matters" value="Low price"> Low price</label>
+        </fieldset>
+        <label for="rotation_notes">Other comments (optional)</label>
+        <textarea id="rotation_notes" name="rotation_comments" maxlength="1000" style="min-height:100px" placeholder="Ideas, worries, or tweaks to the format?"></textarea>
+    </section>
+
+    <section class="block" id="feedback">
+      <h2>Anything else?</h2>
+      <p class="sub">Got a suggestion, a concern, or something we did well? Tell us.</p>
+        <label for="category">Type</label>
+        <select id="category" name="category">
+          <option>Suggestion</option>
+          <option>Feedback</option>
+          <option>Complaint</option>
+          <option>Praise</option>
+          <option>Other</option>
+        </select>
+        <label for="message">Your message</label>
+        <textarea id="message" name="message" minlength="10" maxlength="2000" placeholder="What's on your mind?"></textarea>
+    </section>
+      <div class="send">
+      <button class="btn" type="submit" id="send">Send anonymously</button>
+      <div id="result" class="msg" role="status" aria-live="polite"></div>
+      <p class="note">One send covers everything above. Skip any section you don't want to answer. Only your answers are sent. Nothing else about you is collected.</p>
+    </div>
+  </form>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">&copy; <span id="yr">2026</span> Pickle Cue Pickleball Club</div>
+</footer>
+
+<script>
+  document.getElementById('yr').textContent = new Date().getFullYear();
+  var form = document.getElementById('survey'), btn = document.getElementById('send'), out = document.getElementById('result');
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var data = {}, answered = false;
+    new FormData(form).forEach(function (v, k) {
+      if (v === '') return;
+      data[k] = (k in data) ? data[k] + ', ' + v : v;
+      if (/^(shirt_|rotation_|message)/.test(k)) answered = true;
+    });
+    if (!data.message) delete data.category;
+    if (!answered) {
+      out.textContent = 'Please answer at least one question before sending.'; out.className = 'msg err';
+      return;
+    }
+    btn.disabled = true; btn.textContent = 'Sending…'; out.className = 'msg';
+    fetch(form.action, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(data)
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.success) throw new Error(d.message);
+      form.reset();
+      out.textContent = 'Thank you! Your response was sent anonymously.'; out.className = 'msg ok';
+    }).catch(function () {
+      out.textContent = 'Sorry, something went wrong. Please try again in a moment.'; out.className = 'msg err';
+    }).then(function () { btn.disabled = false; btn.textContent = 'Send anonymously'; });
+  });
+</script>
+</body>
+</html>
