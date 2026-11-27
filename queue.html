@@ -354,7 +354,7 @@ function load(){
   }catch(e){}
   return defaults();
 }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+function save(){ if(DB) return; try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
 let S = load();
 const P = id => S.players[id];
 // admin unlock lasts for this tab only; a "#player" window always starts locked
@@ -559,10 +559,10 @@ const nm = id => P(id) ? P(id).name : "?";
 function mmss(ms){ const s=Math.max(0,Math.floor(ms/1000)); return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); }
 function mins(ms){ const m=Math.floor(ms/60000); return m<1?"just joined":"waiting "+m+"m"; }
 let toastT;
-function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("show"),2600); }
+function toast(msg){ if(QUIET) return; const t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("show"),2600); }
 let ac;
 function blip(notes){
-  if(!S.settings.sound) return;
+  if(QUIET || !S.settings.sound) return;
   try{
     ac = ac || new (window.AudioContext||window.webkitAudioContext)();
     let t = ac.currentTime;
@@ -575,41 +575,91 @@ function blip(notes){
   }catch(e){}
 }
 const SND_START=[[523,.09],[659,.09],[784,.16]], SND_WIN=[[784,.08],[988,.08],[1175,.08],[1568,.22]], SND_ADD=[[880,.06],[1320,.08]], SND_POP=[[660,.05]];
-function commit(){ save(); render(); }
+/* ================= sync: shared Firebase database, or this device only ================= */
+// Paste the firebaseConfig object from Firebase console → Project settings → Your apps → Web app.
+// Leave it as null to keep everything on this device only.
+const FIREBASE_CONFIG = null;
+let DB = null, READY = true, QUIET = false, LIVE = null;
+const arr = x => Array.isArray(x) ? x.filter(v=>v!=null) : (x ? Object.values(x).filter(v=>v!=null) : []);
+function hydrate(v){
+  const d = defaults();
+  if(!v || typeof v!=="object") return d;
+  const s = JSON.parse(JSON.stringify(v));
+  s.players = s.players || {};
+  Object.values(s.players).forEach(p=>{ p.games=p.games||0; p.wins=p.wins||0; p.resting=!!p.resting; });
+  s.queue = arr(s.queue); s.log = arr(s.log);
+  s.settings = Object.assign(d.settings, s.settings||{});
+  const cs = arr(s.courts);
+  s.courts = d.courts.map((dc,i)=>{ const c=cs[i]||{}; return {name:c.name||dc.name, a:arr(c.a), b:arr(c.b), start:c.start||null}; });
+  ["sessionDate","forceOpen","forceClosed"].forEach(k=>{ s[k]=s[k]||null; });
+  return s;
+}
+// Every change goes through act(fn): fn edits S. On a shared database it is re-run inside a
+// transaction against the latest server copy, so two phones joining at once never overwrite each other.
+function act(fn){
+  try{ fn(); }catch(e){ console.error(e); }
+  if(!DB){ save(); render(); return; }
+  render();
+  DB.tx(cur=>{
+    const keep = S; S = hydrate(cur); QUIET = true;
+    try{ fn(); return JSON.parse(JSON.stringify(S)); }
+    finally{ QUIET = false; S = keep; }
+  }).catch(err=>{ console.error(err); toast("⚠️ Couldn't save. Check your internet."); });
+}
+const rid = () => Math.random().toString(36).slice(2,8);
+const newId = () => "p"+Date.now().toString(36)+rid();
+async function connectDB(){
+  if(window.PC_TEST_DB) DB = window.PC_TEST_DB;
+  else if(FIREBASE_CONFIG){
+    const base = "https://www.gstatic.com/firebasejs/10.12.2/";
+    const [{initializeApp}, fdb] = await Promise.all([import(base+"firebase-app.js"), import(base+"firebase-database.js")]);
+    const db = fdb.getDatabase(initializeApp(FIREBASE_CONFIG));
+    const r = fdb.ref(db, "pickleCue/state");
+    DB = {
+      tx: fn => fdb.runTransaction(r, fn),
+      listen: cb => fdb.onValue(r, snap=>cb(snap.val())),
+      connected: cb => fdb.onValue(fdb.ref(db, ".info/connected"), snap=>cb(!!snap.val()))
+    };
+  }
+  if(!DB) return;
+  READY = false; S = hydrate(null);
+  DB.listen(v=>{ S = hydrate(v); const first = !READY; READY = true; render(); if(first) checkOpen(); });
+  if(DB.connected) DB.connected(ok=>{ LIVE = ok; renderBar(); });
+}
 function groups(){ const av=available(), g=[]; for(let i=0;i<av.length;i+=4) g.push(av.slice(i,i+4)); return g; }
 const openCourts = () => S.courts.map((c,i)=>c.start?null:i).filter(i=>i!==null);
 
 /* ================= actions ================= */
 function addPlayers(text){
-  const names = text.split(/[,\n]/).map(s=>s.trim()).filter(Boolean);
-  const taken = new Set(Object.values(S.players).map(p=>p.name.toLowerCase()));
-  const added=[], dup=[];
-  const open = isOpen();
-  names.forEach(n=>{
-    n = n.slice(0,24);
-    const existing = findByName(n);
-    if(existing){
-      if(open && !S.queue.includes(existing.id) && onCourt(existing.id)<0){ existing.since=Date.now(); existing.resting=false; S.queue.push(existing.id); added.push(n); }
-      else dup.push(n);
-      return;
+  const names = [...new Set(text.split(/[,\n]/).map(s=>s.trim().slice(0,24)).filter(Boolean))];
+  const fresh = names.map(n=>({n, id:newId(), seed:n+"#"+rid()}));   // decided once, so every replay matches
+  act(()=>{
+    const added=[], dup=[], open = isOpen();
+    fresh.forEach(({n,id,seed})=>{
+      const existing = findByName(n);
+      if(existing){
+        if(open && !S.queue.includes(existing.id) && onCourt(existing.id)<0){ existing.since=Date.now(); existing.resting=false; S.queue.push(existing.id); added.push(n); }
+        else dup.push(n);
+        return;
+      }
+      createPlayer(n, seed, id);
+      if(open) S.queue.push(id);
+      added.push(n);
+    });
+    if(added.length){
+      blip(SND_ADD);
+      if(open){
+        toast(added.length===1? `${added[0]} checked in!` : `${added.length} players checked in!`);
+        log(added.length===1? `Welcome ${added[0]}!` : `Welcome ${added.join(", ")}!`);
+      } else toast(`Saved. Gym is closed, so they can join at ${openLabel()}.`);
     }
-    const id = createPlayer(n);
-    if(open) S.queue.push(id);
-    taken.add(n.toLowerCase()); added.push(n);
+    if(dup.length) toast(`Already in line or playing: ${dup.join(", ")}`);
+    autoFill();
   });
-  if(added.length){
-    blip(SND_ADD);
-    if(open){
-      toast(added.length===1? `${added[0]} checked in!` : `${added.length} players checked in!`);
-      log(added.length===1? `Welcome ${added[0]}!` : `Welcome ${added.join(", ")}!`);
-    } else toast(`Saved. Gym is closed, so they can join at ${openLabel()}.`);
-  }
-  if(dup.length) toast(`Already in line or playing: ${dup.join(", ")}`);
-  autoFill(); commit();
 }
-function createPlayer(name, seed){
-  const id = "p"+(S.seq++);
-  S.players[id] = {id,name,seed:seed||name+"#"+Math.random().toString(36).slice(2,8),games:0,wins:0,resting:false,since:Date.now()};
+function createPlayer(name, seed, id){
+  id = id || newId();
+  S.players[id] = {id,name,seed:seed||name+"#"+rid(),games:0,wins:0,resting:false,since:Date.now()};
   return id;
 }
 function findByName(n){ n=String(n).trim().toLowerCase(); return Object.values(S.players).find(p=>p.name.toLowerCase()===n); }
@@ -645,7 +695,7 @@ function finish(ci, winner){
   } else toast(`${c.name} is open`);
   order.forEach(id=>{ if(P(id)) S.queue.push(id); });
   c.a=[]; c.b=[]; c.start=null;
-  autoFill(); commit();
+  autoFill();
 }
 function autoFill(){
   if(!S.settings.auto || !isOpen()) return;
@@ -769,7 +819,7 @@ function currentNextIds(){
   return new Set(available().slice(0, Math.max(1, openCourts().length)*4));
 }
 function render(){
-  if(userId && !me()) { userId = null; try{ sessionStorage.removeItem("pp-user"); }catch(e){} }
+  if(READY && userId && !me()) { userId = null; try{ sessionStorage.removeItem("pp-user"); }catch(e){} }
   const o = isOpen();
   document.body.classList.toggle("closed", !o);
   $("neon").className = "neon " + (o?"on":"off");
@@ -1003,15 +1053,7 @@ async function newPin(){
   if(a.length<4){ toast("PIN needs at least 4 characters"); return false; }
   const b = await ask("Confirm PIN","Type the same PIN again."); if(b===null) return false;
   if(a!==b){ toast("PINs didn't match. Try again."); return false; }
-  S.settings.pin = hashPin(a); save(); return true;
-}
-async function unlock(){
-  if(!S.settings.pin){ if(!(await newPin())) return; }
-  else {
-    const a = await ask("Admin login","Enter the admin PIN to manage the queue."); if(a===null) return;
-    if(hashPin(a)!==S.settings.pin){ toast("Wrong PIN 🙅"); blip([[220,.12],[160,.18]]); return; }
-  }
-  setAdmin(true); toast("Admin mode on 🛠");
+  const h = hashPin(a); act(()=>{ S.settings.pin = h; }); return true;
 }
 function setAdmin(v){
   admin = v;
@@ -1054,30 +1096,36 @@ function renderBar(){
       <span class="spacer"></span>
       <button class="btn sm primary" data-bar="login" type="button">👤 Log in to play</button>`;
   }
+  if(DB) h = `<span title="${LIVE===false?"Reconnecting…":"Connected"}">${!READY||LIVE===false?"🔴":"🟢"}</span>` + h;
   $("modebar").innerHTML = h;
 }
 $("modebar").addEventListener("click", e=>{
   const b = e.target.closest("[data-bar]"); if(!b) return;
-  const act = b.dataset.bar, u = me();
-  if(act==="login") openLogin("login");
-  if(act==="display"){
+  const what = b.dataset.bar, u = me();
+  if(what==="login") openLogin("login");
+  if(what==="display"){
     const w = window.open(location.href.split("#")[0]+"#display", "_blank", "noopener");
     if(!w) toast("Open this same file in another window and add #display to the address");
   }
-  if(act==="logout") logout();
+  if(what==="logout") logout();
   if(!u) return;
-  if(act==="join") joinOpenPlay(u.id);
-  if(act==="rest"){ u.resting = !u.resting; if(!u.resting) u.since=Date.now(); toast(u.resting?"Spot saved. Rest up! ☕":"Welcome back! 💪"); autoFill(); commit(); }
-  if(act==="leave"){ if(!confirm("Leave the line? You'll lose your spot.")) return; S.queue = S.queue.filter(x=>x!==u.id); log(`${u.name} left open play`); commit(); }
-  if(act==="look"){ u.seed = u.name+"#"+Math.random().toString(36).slice(2,8); blip(SND_POP); commit(); }
+  if(what==="join") joinOpenPlay(u.id);
+  const id = u.id;
+  if(what==="rest"){ const r = !u.resting; act(()=>{ const p=P(id); if(!p) return; p.resting = r; if(!r) p.since=Date.now(); autoFill(); }); toast(r?"Spot saved. Rest up! ☕":"Welcome back! 💪"); }
+  if(what==="leave"){ if(!confirm("Leave the line? You'll lose your spot.")) return; act(()=>{ if(!S.queue.includes(id)) return; S.queue = S.queue.filter(x=>x!==id); log(`${nm(id)} left open play`); }); }
+  if(what==="look"){ const seed = u.name+"#"+rid(); act(()=>{ if(P(id)) P(id).seed = seed; }); blip(SND_POP); }
 });
 function joinOpenPlay(id){
   const p = P(id); if(!p) return;
   if(!isOpen()){ toast(`Gym is closed. Open play starts ${openLabel()} PH time.`); return; }
   if(S.queue.includes(id) || onCourt(id)>=0) return;
-  p.since = Date.now(); p.resting = false; S.queue.push(id);
-  log(`${p.name} joined open play!`); blip(SND_ADD); toast("You're in line! 🎉 Watch the board.");
-  autoFill(); commit();
+  act(()=>{
+    const q = P(id); if(!q || S.queue.includes(id) || onCourt(id)>=0) return;
+    q.since = Date.now(); q.resting = false; S.queue.push(id);
+    log(`${q.name} joined open play!`);
+    autoFill();
+  });
+  blip(SND_ADD); toast("You're in line! 🎉 Watch the board.");
 }
 
 /* ---------- login page ---------- */
@@ -1132,11 +1180,12 @@ $("lbody").addEventListener("click", e=>{
 });
 $("lbody").addEventListener("submit", e=>{
   e.preventDefault();
+  if(!READY) return lerr("Connecting to the gym… try again in a second");
   const pin = $("lPin").value.trim();
   if(loginTab==="staff"){
     if(!S.settings.pin){
       if(pin.length<4) return lerr("Staff PIN needs at least 4 characters");
-      S.settings.pin = hashPin(pin); save();
+      const h = hashPin(pin); act(()=>{ if(!S.settings.pin) S.settings.pin = h; });
     } else if(hashPin(pin)!==S.settings.pin) return lerr("Wrong staff PIN 🙅");
     userId = null; try{ sessionStorage.removeItem("pp-user"); }catch(e){}
     closeLogin(); setAdmin(true); toast("Front desk mode 🛠");
@@ -1149,17 +1198,15 @@ $("lbody").addEventListener("submit", e=>{
     const p = findByName(name);
     if(!p) return lerr("No player with that name. Tap NEW PLAYER.");
     const h = hashPin(p.id+":"+pin);
-    if(!p.pin){ p.pin = h; save(); toast(`PIN saved for ${p.name} 🔑`); }
+    if(!p.pin){ const pid=p.id; act(()=>{ const q=P(pid); if(q && !q.pin) q.pin = h; }); toast(`PIN saved for ${p.name} 🔑`); }
     else if(p.pin!==h) return lerr("Wrong PIN. Try again.");
     loginAs(p.id);
   } else {
     if(pin !== $("lPin2").value.trim()) return lerr("The two PINs don't match");
     if(findByName(name)) return lerr("That name is taken. Log in instead, or add a last initial.");
-    const id = createPlayer(name, previewSeed);
-    S.players[id].pin = hashPin(id+":"+pin);
+    const id = newId(), seed = previewSeed, h = hashPin(id+":"+pin);
+    act(()=>{ if(findByName(name)) return; createPlayer(name, seed, id); P(id).pin = h; log(`New player: ${name}!`); });
     previewSeed = "";
-    log(`New player: ${name}!`);
-    save();
     loginAs(id);
   }
 });
@@ -1185,81 +1232,91 @@ let lastAct = Date.now();
 /* ---------- open / close at the scheduled PH time ---------- */
 let wasOpen = null;
 function checkOpen(){
+  if(!READY) return;
   const o = isOpen();
   if(o === wasOpen) return;
   const first = wasOpen === null;
   wasOpen = o;
+  const today = phNow().date;
   if(o){
-    const today = phNow().date;
-    if(S.sessionDate !== today){
-      // a new day of open play: start with a fresh line
-      S.sessionDate = today;
-      S.queue = [];
-      Object.values(S.players).forEach(p=>{ p.resting=false; });
-      log("🔔 The gym is open! Open play has started");
-      if(!first){ toast("🔔 The gym is open! Open play has started"); blip(SND_WIN); }
-      save();
-    } else if(!first){ toast("🔔 Open play is on!"); }
-    autoFill(); save();
+    const fresh = S.sessionDate !== today;
+    if(fresh || (S.settings.auto && openCourts().length && available().length>=4)){
+      act(()=>{
+        if(S.sessionDate !== today){
+          // a new day of open play: start with a fresh line
+          S.sessionDate = today;
+          S.queue = [];
+          Object.values(S.players).forEach(p=>{ p.resting=false; });
+          log("🔔 The gym is open! Open play has started");
+        }
+        autoFill();
+      });
+    }
+    if(!first){ toast(fresh ? "🔔 The gym is open! Open play has started" : "🔔 Open play is on!"); if(fresh) blip(SND_WIN); }
   } else if(!first){
-    log("🌙 Open play is over for today. See you tomorrow!");
     toast(`🌙 Open play is over. Back at ${openLabel()} tomorrow!`);
-    save();
+    act(()=>{ if(S.closedLog!==today){ S.closedLog = today; log("🌙 Open play is over for today. See you tomorrow!"); } });
   }
   render();
 }
 $("bPin").addEventListener("click", async ()=>{ if(!admin) return; if(await newPin()) toast("PIN changed 🔑"); });
-// keep other windows (e.g. a TV player screen) in sync
-window.addEventListener("storage", e=>{ if(e.key===KEY){ S = load(); render(); } });
+// device-only mode: keep other windows on this computer (e.g. a TV player screen) in sync
+window.addEventListener("storage", e=>{ if(!DB && e.key===KEY){ S = load(); render(); } });
 
 /* ================= events ================= */
 $("addForm").addEventListener("submit", e=>{ e.preventDefault(); if(!admin) return; const v=$("nameIn").value; if(v.trim()){ addPlayers(v); $("nameIn").value=""; } $("nameIn").focus(); });
 $("courts").addEventListener("click", e=>{
   if(!admin) return;
   const b = e.target.closest("button"); if(!b) return;
-  if(b.dataset.start!==undefined){ if(startGame(+b.dataset.start)) commit(); }
-  else if(b.dataset.c!==undefined){ finish(+b.dataset.c, b.dataset.w || null); }
+  if(b.dataset.start!==undefined){ const ci = +b.dataset.start; act(()=>{ startGame(ci); }); }
+  else if(b.dataset.c!==undefined){ const ci = +b.dataset.c, w = b.dataset.w || null; act(()=>{ finish(ci, w); }); }
 });
 $("queue").addEventListener("click", e=>{
   if(!admin) return;
   const t = e.target.closest("[data-act]"); if(!t) return;
   const id = t.closest("li").dataset.id, p = P(id); if(!p) return;
-  const act = t.dataset.act;
-  if(act==="roll"){ p.seed = p.name+"#"+Math.random().toString(36).slice(2,8); blip(SND_POP); }
-  if(act==="top"){ S.queue = [id, ...S.queue.filter(x=>x!==id)]; }
-  if(act==="rest"){ p.resting = !p.resting; if(!p.resting) p.since=Date.now(); autoFill(); }
-  if(act==="del"){ if(!confirm(`Remove ${p.name}?`)) return; S.queue = S.queue.filter(x=>x!==id); delete S.players[id]; }
-  commit();
+  const what = t.dataset.act;
+  if(what==="roll"){ const seed = p.name+"#"+rid(); blip(SND_POP); act(()=>{ if(P(id)) P(id).seed = seed; }); }
+  if(what==="top"){ act(()=>{ if(S.queue.includes(id)) S.queue = [id, ...S.queue.filter(x=>x!==id)]; }); }
+  if(what==="rest"){ const r = !p.resting; act(()=>{ const q=P(id); if(!q) return; q.resting = r; if(!r) q.since=Date.now(); autoFill(); }); }
+  if(what==="del"){ if(!confirm(`Remove ${p.name}?`)) return; act(()=>{ S.queue = S.queue.filter(x=>x!==id); if(onCourt(id)<0) delete S.players[id]; }); }
 });
 ["sOpen","sClose"].forEach(id=>$(id).addEventListener("change", e=>{
   if(!admin || !e.target.value) return;
-  S.settings[id==="sOpen"?"openTime":"closeTime"] = e.target.value;
+  const k = id==="sOpen" ? "openTime" : "closeTime", v = e.target.value;
+  act(()=>{ S.settings[k] = v; });
   toast(`Open play: ${openLabel()} – ${closeLabel()} PH time`);
-  save(); wasOpen = null; checkOpen(); render();
+  wasOpen = null; checkOpen();
 }));
-$("bOpenNow").addEventListener("click", ()=>{ if(!admin) return; const t=phNow().date; S.forceOpen=t; S.forceClosed=null; save(); checkOpen(); render(); });
-$("bCloseNow").addEventListener("click", ()=>{ if(!admin) return; if(!confirm("Close the gym now? No new games will start.")) return; const t=phNow().date; S.forceClosed=t; S.forceOpen=null; save(); checkOpen(); render(); });
-$("bSched").addEventListener("click", ()=>{ if(!admin) return; S.forceOpen=S.forceClosed=null; save(); checkOpen(); render(); toast("Following the schedule again"); });
+$("bOpenNow").addEventListener("click", ()=>{ if(!admin) return; const t=phNow().date; act(()=>{ S.forceOpen=t; S.forceClosed=null; }); checkOpen(); });
+$("bCloseNow").addEventListener("click", ()=>{ if(!admin) return; if(!confirm("Close the gym now? No new games will start.")) return; const t=phNow().date; act(()=>{ S.forceClosed=t; S.forceOpen=null; }); checkOpen(); });
+$("bSched").addEventListener("click", ()=>{ if(!admin) return; act(()=>{ S.forceOpen=null; S.forceClosed=null; }); checkOpen(); toast("Following the schedule again"); });
 ["sAuto","sSound","sWarn","bShuffle","bStats","bClear","sOpen","sClose","bOpenNow","bCloseNow","bSched"].forEach(id=>$(id).addEventListener("click", e=>{ if(!admin){ e.preventDefault(); e.stopImmediatePropagation(); } }, true));
-$("sAuto").addEventListener("change", e=>{ if(!admin) return; S.settings.auto=e.target.checked; autoFill(); commit(); });
-$("sSound").addEventListener("change", e=>{ S.settings.sound=e.target.checked; commit(); });
-$("sWarn").addEventListener("change", e=>{ S.settings.warn=Math.max(1,Math.min(120,+e.target.value||15)); commit(); tick(); });
-$("bShuffle").addEventListener("click", ()=>{ for(let i=S.queue.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [S.queue[i],S.queue[j]]=[S.queue[j],S.queue[i]]; } toast("Queue shuffled 🎲"); commit(); });
-$("bStats").addEventListener("click", ()=>{ if(!confirm("Reset everyone's games and wins?")) return; Object.values(S.players).forEach(p=>{p.games=0;p.wins=0;}); commit(); });
-$("bClear").addEventListener("click", ()=>{ if(!confirm("Remove all players and end all games?")) return; const st=S.settings; S=defaults(); S.settings=st; commit(); });
+$("sAuto").addEventListener("change", e=>{ if(!admin) return; const v=e.target.checked; act(()=>{ S.settings.auto=v; autoFill(); }); });
+$("sSound").addEventListener("change", e=>{ if(!admin) return; const v=e.target.checked; act(()=>{ S.settings.sound=v; }); });
+$("sWarn").addEventListener("change", e=>{ if(!admin) return; const v=Math.max(1,Math.min(120,+e.target.value||15)); act(()=>{ S.settings.warn=v; }); tick(); });
+$("bShuffle").addEventListener("click", ()=>{
+  const seed = rid();
+  act(()=>{ const r = rng(seed); for(let i=S.queue.length-1;i>0;i--){ const j=Math.floor(r()*(i+1)); [S.queue[i],S.queue[j]]=[S.queue[j],S.queue[i]]; } });
+  toast("Queue shuffled 🎲");
+});
+$("bStats").addEventListener("click", ()=>{ if(!confirm("Reset everyone's games and wins?")) return; act(()=>{ Object.values(S.players).forEach(p=>{p.games=0;p.wins=0;}); }); });
+$("bClear").addEventListener("click", ()=>{ if(!confirm("Remove all players and end all games?")) return; act(()=>{ const st=S.settings, sd=S.sessionDate; S=defaults(); S.settings=st; S.sessionDate=sd; }); });
 let rz; window.addEventListener("resize", ()=>{ clearTimeout(rz); rz=setTimeout(()=>{ Object.values(L).forEach(e=>{ if(e.seat) e.seat=null; }); assignSeats(); }, 200); });
 
 /* ================= init ================= */
 $("mascots").innerHTML = ["dink","smash","lob"].map(sprite).join("");
 lounge.querySelectorAll("[data-art]").forEach(f=>{ f.innerHTML = ART[f.dataset.art]; });
-requestAnimationFrame(()=>{
+setTimeout(async ()=>{
+  try{ await connectDB(); }
+  catch(e){ console.error(e); DB = null; READY = true; S = load(); toast("Couldn't reach the online queue. Using this device only."); }
   lounge.querySelectorAll(".furn").forEach(f=>{ const g=geom(f); f.style.zIndex = 20+Math.round(g.y+g.h); });
   $("parade").innerHTML = ["serve","volley","dink","lob","smash"].map(sprite).join("");
   setAdmin(admin); tick();
   if(!DISPLAY && !admin && !me()) openLogin("login");
   setInterval(tick, 1000);
   setInterval(ambient, 1100);
-});
+}, 0);
 })();
 </script>
 </body>
