@@ -65,11 +65,13 @@ button,input{font:inherit;color:inherit}
 .timer{font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}
 .timer.warn{color:#ff8a8a;animation:blink 1s steps(2) infinite}
 @keyframes blink{50%{opacity:.35}}
-.court{position:relative;aspect-ratio:2/1;background:var(--court);border:3px solid var(--ink);overflow:hidden}
-.court.idle{background:#6d8fae}
+/* Court 1: all blue. Court 2: green kitchen, blue everywhere else. White lines on both. */
+.court{--surf:#2f74c0;--kit:#2f74c0;position:relative;aspect-ratio:2/1;background:var(--surf);border:3px solid var(--ink);overflow:hidden}
+.court.c2{--kit:#3a9a55}
+/* open or closed courts keep their colors, just dimmed */
+.court.idle::after{content:"";position:absolute;inset:0;background:rgba(30,25,50,.38);z-index:3;pointer-events:none}
 .lines{position:absolute;inset:8% 4%;border:2px solid #fff}
-.kitchen{position:absolute;top:0;bottom:0;left:34.1%;right:34.1%;background:var(--kitchen);border-left:2px solid #fff;border-right:2px solid #fff}
-.court.idle .kitchen{background:#86a6c2}
+.kitchen{position:absolute;top:0;bottom:0;left:34.1%;right:34.1%;background:var(--kit);border-left:2px solid #fff;border-right:2px solid #fff}
 .cl,.cr{position:absolute;top:50%;width:34.1%;border-top:2px solid #fff}
 .cl{left:0}.cr{right:0}
 .net{position:absolute;left:50%;top:3%;bottom:3%;width:5px;transform:translateX(-50%);background:repeating-linear-gradient(var(--ink) 0 3px,#f3f3f3 3px 6px);z-index:1}
@@ -762,7 +764,7 @@ function renderCourts(){
     return `<div class="court-card">
       <div class="court-head"><h3>${esc(c.name)}<span class="badge ${live?"":"open"}" ${!live&&!isOpen()?'style="background:#999"':""}>${live?"PLAYING":(isOpen()?"OPEN":"CLOSED")}</span></h3>
         <span class="timer" data-start="${c.start||""}">${live?mmss(Date.now()-c.start):"--:--"}</span></div>
-      <div class="court ${live?"":"idle"}"><div class="lines"><div class="kitchen"></div><div class="cl"></div><div class="cr"></div></div><div class="net"></div>${inner}</div>
+      <div class="court c${i+1} ${live?"":"idle"}"><div class="lines"><div class="kitchen"></div><div class="cl"></div><div class="cr"></div></div><div class="net"></div>${inner}</div>
       <div class="teams">${teams}</div>
       <div class="actions admin-only">${actions}</div>
     </div>`;
