@@ -164,6 +164,24 @@ body.admin .player-only{display:none !important}
 .modal p{font-size:13px;color:var(--muted);margin:0 0 10px}
 .modal input{width:100%;border:3px solid var(--ink);padding:10px;font-size:20px;letter-spacing:6px;text-align:center;outline:none}
 .modal .actions{justify-content:flex-end}
+/* ---------- court modes (open play / rental / closed) ---------- */
+.courtmode{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}
+.courtmode label{font-size:11px;font-weight:700;letter-spacing:1px}
+.courtmode select{border:3px solid var(--ink);padding:5px;font-weight:700;background:#fff;color:var(--ink)}
+.courtmode input{flex:1;min-width:120px;border:3px solid var(--ink);padding:5px 8px;background:#fff;color:var(--ink)}
+.badge.rent{background:#ff9f43;color:var(--ink)}
+.badge.shut{background:#999;color:#fff}
+.open-sign b.rent{background:#ff9f43;animation:none}
+.open-sign b.shut{background:#999;animation:none}
+/* ---------- player levels ---------- */
+.lv{display:inline-block;font-size:9px;font-weight:700;padding:0 4px;border:2px solid var(--ink);color:var(--ink);margin-right:4px;text-transform:uppercase;letter-spacing:.5px;vertical-align:1px;white-space:nowrap}
+.lv0{background:#9be7a8}.lv1{background:#7ec8ff}.lv2{background:#c9a0ff}.lv3{background:#ffb36b}.lv4{background:#ff8a8a}.lvx{background:#e5e5e5;color:#666}
+.lbody select,.modal select,.lvsel{width:100%;border:3px solid var(--ink);padding:9px;font-size:15px;background:#fff;color:var(--ink)}
+.lvsel{width:auto;padding:4px;font-size:12px;font-weight:700;flex:none;max-width:130px}
+#pSearch{width:100%;border:3px solid var(--ink);padding:8px 10px;margin-bottom:8px}
+#pList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto}
+#pList li{display:flex;align-items:center;gap:8px;padding:5px 6px;border:2px solid var(--ink);background:#fff}
+.modebar .lv{font-size:10px}
 /* ---------- login page ---------- */
 .loginwrap{position:fixed;inset:0;z-index:1500;background:rgba(30,20,40,.85);display:none;align-items:center;justify-content:center;padding:16px;overflow:auto}
 body.show-login .loginwrap{display:flex}
@@ -292,6 +310,13 @@ body.closed .closed-veil{display:flex}
     </div>
 
     <div class="px card admin-only">
+      <h2>👥 Players <span class="count" id="pcount">0</span></h2>
+      <input type="text" id="pSearch" placeholder="Search a name" aria-label="Search players" autocomplete="off">
+      <div class="hint" style="margin:-2px 0 8px">Change anyone's level here. It updates everywhere right away.</div>
+      <ol id="pList"></ol>
+    </div>
+
+    <div class="px card admin-only">
       <h2>Settings</h2>
       <label class="row">Auto-start open courts (4 players) <input type="checkbox" id="sAuto"></label>
       <label class="row">Sound effects <input type="checkbox" id="sSound"></label>
@@ -319,6 +344,7 @@ body.closed .closed-veil{display:flex}
     <h2 id="mTitle">Admin PIN</h2>
     <p id="mMsg"></p>
     <input type="password" id="mInput" inputmode="numeric" maxlength="12" autocomplete="off" aria-label="PIN">
+    <select id="mSelect" style="display:none" aria-label="Choose"></select>
     <div class="actions">
       <button class="btn" id="mCancel" type="button">Cancel</button>
       <button class="btn primary" id="mOk" type="button">OK</button>
@@ -620,7 +646,7 @@ function hydrate(v){
   s.queue = arr(s.queue); s.log = arr(s.log); s.reservations = arr(s.reservations);
   s.settings = Object.assign(d.settings, s.settings||{});
   const cs = arr(s.courts);
-  s.courts = d.courts.map((dc,i)=>{ const c=cs[i]||{}; return {name:c.name||dc.name, a:arr(c.a), b:arr(c.b), start:c.start||null}; });
+  s.courts = d.courts.map((dc,i)=>{ const c=cs[i]||{}; return {name:c.name||dc.name, a:arr(c.a), b:arr(c.b), start:c.start||null, mode:c.mode||"open", note:c.note||""}; });
   ["sessionDate","forceOpen","forceClosed"].forEach(k=>{ s[k]=s[k]||null; });
   return s;
 }
@@ -657,7 +683,11 @@ async function connectDB(){
   if(DB.connected) DB.connected(ok=>{ LIVE = ok; renderBar(); });
 }
 function groups(){ const av=available(), g=[]; for(let i=0;i<av.length;i+=4) g.push(av.slice(i,i+4)); return g; }
-const openCourts = () => S.courts.map((c,i)=>c.start?null:i).filter(i=>i!==null);
+// only courts set to open play take games from the line; rental/closed courts are skipped
+const forPlay = c => (c.mode||"open")==="open";
+const openCourts = () => S.courts.map((c,i)=>(!c.start && forPlay(c))?i:null).filter(i=>i!==null);
+const LEVELS = ["Beginner","Novice","Novice Pro","Novice Pro Max","Intermediate"];
+const lvBadge = p => p && p.level ? `<span class="lv lv${LEVELS.indexOf(p.level)}">${esc(p.level)}</span>` : `<span class="lv lvx">No level</span>`;
 
 /* ================= actions ================= */
 function addPlayers(text){
@@ -696,6 +726,7 @@ function findByName(n){ n=String(n).trim().toLowerCase(); return Object.values(S
 const onCourt = id => S.courts.findIndex(c=>c.a.includes(id)||c.b.includes(id));
 function startGame(ci, quiet){
   const c = S.courts[ci]; if(c.start) return false;
+  if(!forPlay(c)){ if(!quiet) toast(`${c.name} is set to ${c.mode==="rental"?"court rental":"closed"}.`); return false; }
   if(!isOpen()){ if(!quiet) toast(`Court is closed. Open play starts ${openLabel()}.`); return false; }
   const av = available();
   const n = av.length>=4 ? 4 : (av.length>=2 ? 2 : 0);
@@ -729,7 +760,7 @@ function finish(ci, winner){
 }
 function autoFill(){
   if(!S.settings.auto || !isOpen()) return;
-  S.courts.forEach((c,i)=>{ if(!c.start && available().length>=4) startGame(i,true); });
+  S.courts.forEach((c,i)=>{ if(!c.start && forPlay(c) && available().length>=4) startGame(i,true); });
 }
 
 /* ================= render: courts / board / desk ================= */
@@ -752,6 +783,12 @@ function renderCourts(){
       actions = `<button class="btn win grow" data-c="${i}" data-w="a">🏆 ${single?"Left":"Left team"} won</button>
                  <button class="btn win grow" data-c="${i}" data-w="b">🏆 ${single?"Right":"Right team"} won</button>
                  <button class="btn" data-c="${i}" data-w="">End</button>`;
+    } else if(c.mode==="rental"){
+      inner = `<div class="open-sign"><b class="rent">🔒 COURT RENTAL</b><small>${c.note? esc(c.note) : "Reserved for a private group"}</small></div>`;
+      actions = `<button class="btn primary grow" disabled>Rented: not in the open play line</button>`;
+    } else if(c.mode==="closed"){
+      inner = `<div class="open-sign"><b class="shut">COURT CLOSED</b><small>${c.note? esc(c.note) : "Not in use right now"}</small></div>`;
+      actions = `<button class="btn primary grow" disabled>Court closed</button>`;
     } else if(!isOpen()){
       inner = `<div class="open-sign"><b style="background:#999;animation:none">CLOSED</b><small>Open play starts ${openLabel()} (PH time)</small></div>`;
       actions = `<button class="btn primary grow" disabled>Closed until ${openLabel()}</button>`;
@@ -762,19 +799,36 @@ function renderCourts(){
       actions = `<button class="btn primary grow" data-start="${i}" ${n?"":"disabled"}>▶ Start ${n===2?"singles":"game"}</button>`;
     }
     return `<div class="court-card">
-      <div class="court-head"><h3>${esc(c.name)}<span class="badge ${live?"":"open"}" ${!live&&!isOpen()?'style="background:#999"':""}>${live?"PLAYING":(isOpen()?"OPEN":"CLOSED")}</span></h3>
+      <div class="court-head"><h3>${esc(c.name)}${courtBadge(c, live)}</h3>
         <span class="timer" data-start="${c.start||""}">${live?mmss(Date.now()-c.start):"--:--"}</span></div>
       <div class="court c${i+1} ${live?"":"idle"}"><div class="lines"><div class="kitchen"></div><div class="cl"></div><div class="cr"></div></div><div class="net"></div>${inner}</div>
       <div class="teams">${teams}</div>
       <div class="actions admin-only">${actions}</div>
+      <div class="courtmode admin-only">
+        <label for="cm${i}">USE</label>
+        <select id="cm${i}" data-mode="${i}" ${live?'disabled title="Finish the game first"':""}>
+          <option value="open" ${c.mode==="open"?"selected":""}>Open play</option>
+          <option value="rental" ${c.mode==="rental"?"selected":""}>Court rental</option>
+          <option value="closed" ${c.mode==="closed"?"selected":""}>Closed</option>
+        </select>
+        ${c.mode!=="open" ? `<input data-note="${i}" maxlength="60" placeholder="${c.mode==="rental"?"e.g. Santos group until 7 PM":"Reason (optional)"}" value="${esc(c.note||"")}" aria-label="${esc(c.name)} note">` : ""}
+      </div>
     </div>`;
   }).join("");
+}
+function courtBadge(c, live){
+  if(live) return `<span class="badge">PLAYING</span>`;
+  if(c.mode==="rental") return `<span class="badge rent">RENTAL</span>`;
+  if(c.mode==="closed") return `<span class="badge shut">CLOSED</span>`;
+  return isOpen() ? `<span class="badge open">OPEN</span>` : `<span class="badge shut">CLOSED</span>`;
 }
 let lastTicker = null;
 function renderBoard(){
   const g = groups(), open = openCourts();
   const short = id => esc(nm(id));
   const now = S.courts.map(c=>{
+    if(!c.start && c.mode==="rental") return `<div class="brow"><span>${esc(c.name)}</span><span style="color:#ffb36b">RENTAL</span></div>${c.note?`<div class="brow dim" style="color:#ffd8b0;text-shadow:none;font-size:12px">${esc(c.note)}</div>`:""}`;
+    if(!c.start && c.mode==="closed") return `<div class="brow"><span>${esc(c.name)}</span><span class="dim">CLOSED</span></div>`;
     if(!c.start) return `<div class="brow"><span>${esc(c.name)}</span><span class="open">OPEN</span></div>`;
     return `<div class="brow"><span>${esc(c.name)}</span><span class="timer" data-start="${c.start}">${mmss(Date.now()-c.start)}</span></div>
             <div class="brow dim" style="color:#e6d3ff;text-shadow:none;font-size:12px">${c.a.map(short).join("/")} v ${c.b.map(short).join("/")}</div>`;
@@ -832,7 +886,7 @@ function renderQueue(){
     return `<li class="${p.resting?"resting":""} ${nextIds.has(id)?"next":""} ${id===userId?"me":""}" data-id="${id}">
       <span class="pos">${pos}</span>
       <span class="av" data-act="roll" title="${admin?"Re-roll avatar":""}">${sprite(p.seed)}</span>
-      <span class="nm">${esc(p.name)}<small>${p.games}G · ${p.wins}W · <span class="wait" data-since="${p.since}">${p.resting?"resting":mins(Date.now()-p.since)}</span></small></span>
+      <span class="nm">${esc(p.name)}<small>${lvBadge(p)}${p.games}G · ${p.wins}W · <span class="wait" data-since="${p.since}">${p.resting?"resting":mins(Date.now()-p.since)}</span></small></span>
       <button class="ib admin-only" data-act="top" title="Move to front">⤒</button>
       <button class="ib admin-only" data-act="rest" title="${p.resting?"Back in":"Sit out"}">${p.resting?"↩":"☕"}</button>
       <button class="ib admin-only" data-act="del" title="Remove from line">✕</button>
@@ -856,9 +910,24 @@ function renderReservations(){
   $("resList").innerHTML = list.length ? list.map((r,i)=>{
     const p = P(r.id);
     return `<li data-id="${r.id}"><span class="pos">${i+1}</span><span class="av">${sprite(p.seed)}</span>
-      <span class="nm">${esc(p.name)}<small>${r.desk?"added by desk":"reserved"} ${phClock(r.at)} · ${p.games}G · ${p.wins}W</small></span>
+      <span class="nm">${esc(p.name)}<small>${lvBadge(p)}${r.desk?"added by desk":"reserved"} ${phClock(r.at)} · ${p.games}G · ${p.wins}W</small></span>
       <button class="ib" data-ract="del" title="Remove reservation">✕</button></li>`;
   }).join("") : `<li class="empty" style="border:none;background:none">No reservations yet.</li>`;
+}
+function renderPlayers(){
+  const all = Object.values(S.players).sort((a,b)=>a.name.localeCompare(b.name));
+  const q = ($("pSearch").value||"").trim().toLowerCase();
+  const list = q ? all.filter(p=>p.name.toLowerCase().includes(q)) : all;
+  $("pcount").textContent = all.length;
+  if(document.activeElement && document.activeElement.classList.contains("lvsel")) return;   // don't redraw under an open dropdown
+  $("pList").innerHTML = list.length ? list.map(p=>`<li data-id="${p.id}">
+      <span class="av">${sprite(p.seed)}</span>
+      <span class="nm">${esc(p.name)}<small>${p.games}G · ${p.wins}W${p.pin?"":" · no PIN yet"}</small></span>
+      <select class="lvsel" data-pid="${p.id}" aria-label="${esc(p.name)} level">
+        <option value="" ${p.level?"":"selected"}>No level</option>
+        ${LEVELS.map(l=>`<option ${p.level===l?"selected":""}>${l}</option>`).join("")}
+      </select></li>`).join("")
+    : `<li class="empty" style="border:none;background:none">${all.length?"No match.":"No players yet."}</li>`;
 }
 function currentNextIds(){
   return new Set(available().slice(0, Math.max(1, openCourts().length)*4));
@@ -870,7 +939,7 @@ function render(){
   $("neon").className = "neon " + (o?"on":"off");
   $("neon").textContent = o ? "OPEN" : "CLOSED";
   $("veilText").textContent = `Open play starts at ${openLabel()} (PH time)`;
-  renderBar(); renderCourts(); renderBoard(); renderQueue(); renderReservations(); syncLounge();
+  renderBar(); renderCourts(); renderBoard(); renderQueue(); renderReservations(); renderPlayers(); syncLounge();
 }
 
 /* ================= lounge simulation ================= */
@@ -945,7 +1014,7 @@ function createLP(id){
   el.addEventListener("click", ()=>{
     const pp = P(id); if(!pp) return;
     hop(e); blip(SND_POP);
-    say(e, Math.random()<.5 ? `${pp.games}G · ${pp.wins}W` : rpick(["Hi! 👋","Hehe 😊","Pick me! 🙋","🥒🥒🥒","Let's goo!"]));
+    say(e, Math.random()<.5 ? `${pp.level||"No level"} · ${pp.games}G · ${pp.wins}W` : rpick(["Hi! 👋","Hehe 😊","Pick me! 🙋","🥒🥒🥒","Let's goo!"]));
   });
   const dest = randPoint();
   if(p.resting){ place(e, dest.x, dest.y); }
@@ -1110,6 +1179,17 @@ function confirmBox(msg, okLabel){
     ok.onclick = ()=>done(true); cancel.onclick = ()=>done(false);
   });
 }
+function pickBox(title, msg, options){
+  return new Promise(res=>{
+    const m=$("modal"), inp=$("mInput"), sel=$("mSelect"), ok=$("mOk"), cancel=$("mCancel");
+    $("mTitle").textContent = title; $("mMsg").textContent = msg;
+    inp.style.display = "none"; sel.style.display = "";
+    sel.innerHTML = `<option value="">Choose…</option>` + options.map(o=>`<option>${esc(o)}</option>`).join("");
+    ok.textContent = "Save"; m.classList.add("show"); setTimeout(()=>sel.focus(), 30);
+    const done = v=>{ m.classList.remove("show"); inp.style.display = ""; sel.style.display = "none"; ok.textContent = "OK"; ok.onclick = cancel.onclick = null; res(v); };
+    ok.onclick = ()=>done(sel.value || null); cancel.onclick = ()=>done(null);
+  });
+}
 async function newPin(){
   const a = await ask("Create admin PIN","Pick a PIN (4+ characters). Only people who know it can change the queue."); if(a===null) return false;
   if(a.length<4){ toast("PIN needs at least 4 characters"); return false; }
@@ -1157,7 +1237,8 @@ function renderBar(){
     }
     btns += `<button class="btn sm" data-bar="look" type="button">🎲 New look</button>`;
     btns += `<button class="btn sm" data-bar="logout" type="button">Log out</button>`;
-    h = `<span class="me">${sprite(u.seed)}<span>${esc(u.name)}</span></span>${status}<span class="dim" style="color:#b9a8c9;font-size:12px">${u.games}G · ${u.wins}W</span><span class="spacer"></span>${btns}`;
+    if(!u.level) btns = `<button class="btn sm win" data-bar="level" type="button">🎚 Pick your level</button>` + btns;
+    h = `<span class="me">${sprite(u.seed)}<span>${esc(u.name)}</span>${lvBadge(u)}</span>${status}<span class="dim" style="color:#b9a8c9;font-size:12px">${u.games}G · ${u.wins}W</span><span class="spacer"></span>${btns}`;
   } else {
     h = `<span class="pill" style="background:var(--green)">WATCHING</span>
       <span>${open ? `Open play is ON until ${closeLabel()} PH time` : `Court closed · open play starts ${openLabel()} PH time`}</span>
@@ -1178,6 +1259,10 @@ $("modebar").addEventListener("click", async e=>{
   if(what==="logout") logout();
   if(!u) return;
   if(what==="join") joinOpenPlay(u.id);
+  if(what==="level" && !u.level){
+    const v = await pickBox("Your level", "Choose the level that fits you best. Staff can change it later.", LEVELS);
+    if(v && LEVELS.includes(v)){ const uid = u.id; act(()=>{ const q=P(uid); if(q && !q.level) q.level = v; }); toast(`Level set: ${v}`); }
+  }
   if(what==="reserve") reserveSlot(u.id);
   if(what==="unreserve"){ if(!(await confirmBox("Cancel your reservation? You'll lose your slot.", "Cancel it"))) return; cancelReservation(u.id); toast("Reservation cancelled"); }
   const id = u.id;
@@ -1260,6 +1345,8 @@ function showTab(tab){
       <label for="lName">Your name</label><input id="lName" maxlength="24">
       <label for="lPin">Pick a 4-digit PIN</label><input id="lPin" type="password" inputmode="numeric" maxlength="4">
       <label for="lPin2">Type the PIN again</label><input id="lPin2" type="password" inputmode="numeric" maxlength="4">
+      <label for="lLevel">Your level</label>
+      <select id="lLevel"><option value="">Choose your level…</option>${LEVELS.map(l=>`<option>${l}</option>`).join("")}</select>
       <div class="preview"><span id="pv">${sprite(previewSeed)}</span><button class="btn sm" type="button" id="lRoll">🎲 Change look</button></div>
       <div class="lerr" id="lErr"></div>
       <button class="btn primary" type="submit">Create player</button>
@@ -1312,9 +1399,11 @@ $("lbody").addEventListener("submit", e=>{
     loginAs(p.id);
   } else {
     if(pin !== $("lPin2").value.trim()) return lerr("The two PINs don't match");
+    const level = $("lLevel").value;
+    if(!LEVELS.includes(level)) return lerr("Pick your level");
     if(findByName(name)) return lerr("That name is taken. Log in instead, or add a last initial.");
     const id = newId(), seed = previewSeed, h = hashPin(id+":"+pin);
-    act(()=>{ if(findByName(name)) return; createPlayer(name, seed, id); P(id).pin = h; log(`New player: ${name}!`); });
+    act(()=>{ if(findByName(name)) return; createPlayer(name, seed, id); P(id).pin = h; P(id).level = level; log(`New player: ${name}!`); });
     previewSeed = "";
     loginAs(id);
   }
@@ -1390,6 +1479,28 @@ $("resForm").addEventListener("submit", e=>{
   e.preventDefault(); if(!admin) return;
   const v = $("resIn").value; if(v.trim()){ adminReserve(v); $("resIn").value=""; } $("resIn").focus();
 });
+$("courts").addEventListener("change", e=>{
+  if(!admin) return;
+  const t = e.target;
+  if(t.dataset.mode!==undefined){
+    const ci = +t.dataset.mode, mode = t.value;
+    act(()=>{ const c=S.courts[ci]; if(!c || c.start) return; c.mode = mode; if(mode==="open") c.note = ""; log(`${c.name}: ${mode==="open"?"open play":mode==="rental"?"court rental":"closed"}`); autoFill(); });
+    toast(`${S.courts[ci].name} → ${mode==="open"?"Open play":mode==="rental"?"Court rental":"Closed"}`);
+  }
+  if(t.dataset.note!==undefined){
+    const ci = +t.dataset.note, note = t.value.trim().slice(0,60);
+    act(()=>{ if(S.courts[ci]) S.courts[ci].note = note; });
+  }
+});
+$("pList").addEventListener("change", e=>{
+  if(!admin) return;
+  const t = e.target.closest(".lvsel"); if(!t) return;
+  const id = t.dataset.pid, v = LEVELS.includes(t.value) ? t.value : null;
+  t.blur();
+  act(()=>{ const q=P(id); if(q) q.level = v; });
+  toast(`${nm(id)}: ${v||"No level"}`);
+});
+$("pSearch").addEventListener("input", renderPlayers);
 $("resList").addEventListener("click", async e=>{
   if(!admin) return;
   const b = e.target.closest("[data-ract]"); if(!b) return;
