@@ -140,8 +140,8 @@ form{display:flex;gap:8px}
 input[type=text]{flex:1;min-width:0;border:3px solid var(--ink);padding:8px 10px;background:#fff;outline:none}
 input[type=text]:focus{background:#fffbe0}
 .hint{font-size:11px;color:var(--muted);margin-top:6px}
-#queue{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto}
-#queue li{display:flex;align-items:center;gap:8px;padding:5px 6px;border:2px solid var(--ink);background:#fff}
+#queue,#resList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto}
+#queue li,#resList li{display:flex;align-items:center;gap:8px;padding:5px 6px;border:2px solid var(--ink);background:#fff}
 #queue li.next{background:#e6f7ee}
 #queue li.resting{opacity:.6;background:#eee}
 .pos{width:24px;text-align:center;font-weight:700;font-size:13px}
@@ -272,9 +272,15 @@ body.closed .closed-veil{display:flex}
       <div class="hint">Separate names with commas to add several. Tap an avatar here to re-roll it.</div>
     </div>
 
+    <div class="px card admin-only">
+      <h2>📝 Reservations <span class="count" id="rcount">0</span></h2>
+      <div class="hint" id="rhint" style="margin:-4px 0 10px"></div>
+      <ol id="resList"></ol>
+    </div>
+
     <div class="px card">
       <h2>Queue <span class="count" id="qcount">0</span></h2>
-      <div class="hint player-only" style="margin:-4px 0 10px">Want to play? Log in and tap JOIN OPEN PLAY. 🏓</div>
+      <div class="hint player-only" style="margin:-4px 0 10px">Want to play? Log in, then tap RESERVE A SLOT before open play or JOIN OPEN PLAY once it starts. 🏓</div>
       <ol id="queue"></ol>
     </div>
 
@@ -340,7 +346,7 @@ function defaults(){
     players:{}, queue:[], seq:1, log:[],
     courts:[{name:"Court 1",a:[],b:[],start:null},{name:"Court 2",a:[],b:[],start:null}],
     settings:{auto:true,sound:true,warn:15,openTime:"17:00",closeTime:"23:00"},
-    sessionDate:null, forceOpen:null, forceClosed:null
+    sessionDate:null, forceOpen:null, forceClosed:null, reservations:[]
   };
 }
 function load(){
@@ -387,6 +393,15 @@ function secsToOpen(){
   if(d<=0) d += 86400; return d;
 }
 function hms(s){ return [Math.floor(s/3600), Math.floor(s%3600/60), s%60].map(v=>String(v).padStart(2,"0")).join(":"); }
+// the PH date of the next open play session (today until opening time, otherwise tomorrow)
+function upcomingDate(){
+  const n = phNow();
+  if(isOpen() || n.min < toMin(S.settings.openTime)) return n.date;
+  return new Date(Date.now()+8*3600e3+86400e3).toISOString().slice(0,10);
+}
+const reservations = () => { const d = upcomingDate(); return S.reservations.filter(r=>r.date===d && S.players[r.id]).sort((a,b)=>a.at-b.at); };
+const resPos = id => reservations().findIndex(r=>r.id===id)+1;
+function phClock(ms){ const d=new Date(ms+8*3600e3); const h=d.getUTCHours(); return `${h%12||12}:${String(d.getUTCMinutes()).padStart(2,"0")} ${h>=12?"PM":"AM"}`; }
 const openLabel = () => fmt12(S.settings.openTime), closeLabel = () => fmt12(S.settings.closeTime);
 function log(msg){ S.log = [msg, ...S.log].slice(0,6); }
 
@@ -595,7 +610,7 @@ function hydrate(v){
   const s = JSON.parse(JSON.stringify(v));
   s.players = s.players || {};
   Object.values(s.players).forEach(p=>{ p.games=p.games||0; p.wins=p.wins||0; p.resting=!!p.resting; });
-  s.queue = arr(s.queue); s.log = arr(s.log);
+  s.queue = arr(s.queue); s.log = arr(s.log); s.reservations = arr(s.reservations);
   s.settings = Object.assign(d.settings, s.settings||{});
   const cs = arr(s.courts);
   s.courts = d.courts.map((dc,i)=>{ const c=cs[i]||{}; return {name:c.name||dc.name, a:arr(c.a), b:arr(c.b), start:c.start||null}; });
@@ -786,7 +801,8 @@ function renderBoard(){
         <div class="bnext">OPEN PLAY STARTS ${openLabel()}</div>
         <div class="bwait">PH TIME · ENDS ${closeLabel()} · OPENS IN</div>
         <div class="bigcd" id="cd">${hms(secsToOpen())}</div>
-        <div class="bwait" style="color:#7ee0ff">LOG IN NOW SO YOU'RE READY TO JOIN!</div>
+        <div class="bwait" style="color:#9dff9d">📝 ${reservations().length} SLOT${reservations().length===1?"":"S"} RESERVED</div>
+        <div class="bwait" style="color:#7ee0ff">LOG IN AND RESERVE YOUR SLOT!</div>
         ${live? `<div style="margin-top:8px">${now}</div>` : ""}
       </div>
       <div class="ticker"><span id="tickerText"></span></div>`;
@@ -823,6 +839,19 @@ function renderQueue(){
   const today = phNow().date;
   $("schedHint").textContent = S.forceOpen===today ? "Opened manually for today." : S.forceClosed===today ? "Closed manually for today." : `Following schedule: ${openLabel()} – ${closeLabel()} PH time, daily.`;
 }
+function renderReservations(){
+  const list = reservations(), open = isOpen();
+  $("rcount").textContent = list.length;
+  $("rhint").textContent = open
+    ? "Open play is on, so players join the line directly. Reservations for the next session open after closing."
+    : `For open play ${upcomingDate()===phNow().date?"today":"tomorrow"} at ${openLabel()}. These players go into line first, in this order.`;
+  $("resList").innerHTML = list.length ? list.map((r,i)=>{
+    const p = P(r.id);
+    return `<li data-id="${r.id}"><span class="pos">${i+1}</span><span class="av">${sprite(p.seed)}</span>
+      <span class="nm">${esc(p.name)}<small>reserved ${phClock(r.at)} · ${p.games}G · ${p.wins}W</small></span>
+      <button class="ib" data-ract="del" title="Remove reservation">✕</button></li>`;
+  }).join("") : `<li class="empty" style="border:none;background:none">No reservations yet.</li>`;
+}
 function currentNextIds(){
   return new Set(available().slice(0, Math.max(1, openCourts().length)*4));
 }
@@ -833,7 +862,7 @@ function render(){
   $("neon").className = "neon " + (o?"on":"off");
   $("neon").textContent = o ? "OPEN" : "CLOSED";
   $("veilText").textContent = `Open play starts at ${openLabel()} (PH time)`;
-  renderBar(); renderCourts(); renderBoard(); renderQueue(); syncLounge();
+  renderBar(); renderCourts(); renderBoard(); renderQueue(); renderReservations(); syncLounge();
 }
 
 /* ================= lounge simulation ================= */
@@ -1081,7 +1110,8 @@ function renderBar(){
       <button class="btn sm" data-bar="display" type="button">📺 Open player screen</button>
       <button class="btn sm" data-bar="logout" type="button">🔒 Log out</button>`;
   } else if(u){
-    const ci = onCourt(u.id), inQ = S.queue.includes(u.id);
+    // once the gym is closed, the old line no longer matters: players reserve for the next session
+    const ci = onCourt(u.id), inQ = open && S.queue.includes(u.id);
     let status, btns = "";
     if(ci>=0) status = `<span class="status go">🏓 You're on ${esc(S.courts[ci].name)}!</span>`;
     else if(inQ && u.resting) status = `<span class="status">☕ Sitting out (spot saved)</span>`;
@@ -1089,8 +1119,13 @@ function renderBar(){
       const pos = available().indexOf(u.id)+1;
       status = currentNextIds().has(u.id) ? `<span class="status go">⭐ You're NEXT! Get ready</span>` : `<span class="status">#${pos} in line</span>`;
     }
+    else if(!open && resPos(u.id)) status = `<span class="status go">📝 Slot #${resPos(u.id)} reserved · in line at ${openLabel()}</span>`;
     else status = open ? `<span class="status">Not in open play yet</span>` : `<span class="status">Gym opens ${openLabel()} PH time</span>`;
-    if(ci<0 && !inQ) btns += `<button class="btn sm primary" data-bar="join" type="button" ${open?"":"disabled"}>${open?"▶ Join open play":"⏳ Opens "+openLabel()}</button>`;
+    if(ci<0 && !inQ){
+      if(open) btns += `<button class="btn sm primary" data-bar="join" type="button">▶ Join open play</button>`;
+      else if(resPos(u.id)) btns += `<button class="btn sm" data-bar="unreserve" type="button">✖ Cancel reservation</button>`;
+      else btns += `<button class="btn sm primary" data-bar="reserve" type="button">📝 Reserve a slot</button>`;
+    }
     if(inQ){
       btns += `<button class="btn sm" data-bar="rest" type="button">${u.resting?"↩ I'm back":"☕ Sit out"}</button>`;
       btns += `<button class="btn sm" data-bar="leave" type="button">🚪 Leave line</button>`;
@@ -1118,11 +1153,29 @@ $("modebar").addEventListener("click", e=>{
   if(what==="logout") logout();
   if(!u) return;
   if(what==="join") joinOpenPlay(u.id);
+  if(what==="reserve") reserveSlot(u.id);
+  if(what==="unreserve"){ if(!confirm("Cancel your reservation? You'll lose your slot.")) return; cancelReservation(u.id); toast("Reservation cancelled"); }
   const id = u.id;
   if(what==="rest"){ const r = !u.resting; act(()=>{ const p=P(id); if(!p) return; p.resting = r; if(!r) p.since=Date.now(); autoFill(); }); toast(r?"Spot saved. Rest up! ☕":"Welcome back! 💪"); }
   if(what==="leave"){ if(!confirm("Leave the line? You'll lose your spot.")) return; act(()=>{ if(!S.queue.includes(id)) return; S.queue = S.queue.filter(x=>x!==id); log(`${nm(id)} left open play`); }); }
   if(what==="look"){ const seed = u.name+"#"+rid(); act(()=>{ if(P(id)) P(id).seed = seed; }); blip(SND_POP); }
 });
+function reserveSlot(id){
+  if(isOpen()){ joinOpenPlay(id); return; }
+  const date = upcomingDate(), at = Date.now(), today = phNow().date;
+  act(()=>{
+    const p = P(id); if(!p) return;
+    S.reservations = S.reservations.filter(r=>r.date>=today);   // drop past days
+    if(S.reservations.some(r=>r.id===id && r.date===date)) return;
+    S.reservations.push({id, at, date});
+    log(`📝 ${p.name} reserved a slot for ${openLabel()}`);
+  });
+  blip(SND_ADD);
+  toast(`Slot #${resPos(id)} reserved! You'll be in line at ${openLabel()} 🎉`);
+}
+function cancelReservation(id){
+  act(()=>{ S.reservations = S.reservations.filter(r=>r.id!==id); });
+}
 function joinOpenPlay(id){
   const p = P(id); if(!p) return;
   if(!isOpen()){ toast(`Gym is closed. Open play starts ${openLabel()} PH time.`); return; }
@@ -1253,9 +1306,15 @@ function checkOpen(){
         if(S.sessionDate !== today){
           // a new day of open play: start with a fresh line
           S.sessionDate = today;
-          S.queue = [];
           Object.values(S.players).forEach(p=>{ p.resting=false; });
+          // reserved players start the line, in the order they reserved
+          const res = S.reservations.filter(r=>r.date===today && S.players[r.id]).sort((a,b)=>a.at-b.at);
+          const now = Date.now();
+          S.queue = res.map(r=>r.id);
+          res.forEach(r=>{ S.players[r.id].since = now; });
+          S.reservations = S.reservations.filter(r=>r.date>today);
           log("🔔 The gym is open! Open play has started");
+          if(res.length) log(`📝 ${res.length} reserved player${res.length>1?"s are":" is"} first in line`);
         }
         autoFill();
       });
@@ -1278,6 +1337,13 @@ $("courts").addEventListener("click", e=>{
   const b = e.target.closest("button"); if(!b) return;
   if(b.dataset.start!==undefined){ const ci = +b.dataset.start; act(()=>{ startGame(ci); }); }
   else if(b.dataset.c!==undefined){ const ci = +b.dataset.c, w = b.dataset.w || null; act(()=>{ finish(ci, w); }); }
+});
+$("resList").addEventListener("click", e=>{
+  if(!admin) return;
+  const b = e.target.closest("[data-ract]"); if(!b) return;
+  const id = b.closest("li").dataset.id;
+  if(!confirm(`Remove ${nm(id)}'s reservation?`)) return;
+  cancelReservation(id);
 });
 $("queue").addEventListener("click", e=>{
   if(!admin) return;
