@@ -577,8 +577,16 @@ function blip(notes){
 const SND_START=[[523,.09],[659,.09],[784,.16]], SND_WIN=[[784,.08],[988,.08],[1175,.08],[1568,.22]], SND_ADD=[[880,.06],[1320,.08]], SND_POP=[[660,.05]];
 /* ================= sync: shared Firebase database, or this device only ================= */
 // Paste the firebaseConfig object from Firebase console → Project settings → Your apps → Web app.
-// Leave it as null to keep everything on this device only.
-const FIREBASE_CONFIG = null;
+// Set it to null to keep everything on one device only (no shared queue).
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAbohIt7r43-BLHwiuzj_pgoRe9qsQWdvg",
+  authDomain: "pickle-cue.firebaseapp.com",
+  databaseURL: "https://pickle-cue-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "pickle-cue",
+  storageBucket: "pickle-cue.firebasestorage.app",
+  messagingSenderId: "907992789530",
+  appId: "1:907992789530:web:f6ceb7dd0307f5b0c857a3"
+};
 let DB = null, READY = true, QUIET = false, LIVE = null;
 const arr = x => Array.isArray(x) ? x.filter(v=>v!=null) : (x ? Object.values(x).filter(v=>v!=null) : []);
 function hydrate(v){
