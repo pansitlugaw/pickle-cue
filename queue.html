@@ -275,6 +275,11 @@ body.closed .closed-veil{display:flex}
     <div class="px card admin-only">
       <h2>📝 Reservations <span class="count" id="rcount">0</span></h2>
       <div class="hint" id="rhint" style="margin:-4px 0 10px"></div>
+      <form id="resForm" autocomplete="off" style="margin-bottom:6px">
+        <input type="text" id="resIn" placeholder="Name, or: Ana, Ben, Cy" aria-label="Names to reserve" maxlength="200">
+        <button class="btn primary" type="submit">Reserve</button>
+      </form>
+      <div class="hint" style="margin:0 0 10px">Adds a slot for someone who messaged or called. New names get a player account they can log in to later.</div>
       <ol id="resList"></ol>
     </div>
 
@@ -828,7 +833,7 @@ function renderQueue(){
       <span class="nm">${esc(p.name)}<small>${p.games}G · ${p.wins}W · <span class="wait" data-since="${p.since}">${p.resting?"resting":mins(Date.now()-p.since)}</span></small></span>
       <button class="ib admin-only" data-act="top" title="Move to front">⤒</button>
       <button class="ib admin-only" data-act="rest" title="${p.resting?"Back in":"Sit out"}">${p.resting?"↩":"☕"}</button>
-      <button class="ib admin-only" data-act="del" title="Remove">✕</button>
+      <button class="ib admin-only" data-act="del" title="Remove from line">✕</button>
     </li>`;
   }).join("") : `<li class="empty" style="border:none;background:none">No one waiting. Check players in above!</li>`;
   $("sAuto").checked = S.settings.auto;
@@ -842,13 +847,14 @@ function renderQueue(){
 function renderReservations(){
   const list = reservations(), open = isOpen();
   $("rcount").textContent = list.length;
+  $("resForm").style.display = open ? "none" : "";
   $("rhint").textContent = open
     ? "Open play is on, so players join the line directly. Reservations for the next session open after closing."
     : `For open play ${upcomingDate()===phNow().date?"today":"tomorrow"} at ${openLabel()}. These players go into line first, in this order.`;
   $("resList").innerHTML = list.length ? list.map((r,i)=>{
     const p = P(r.id);
     return `<li data-id="${r.id}"><span class="pos">${i+1}</span><span class="av">${sprite(p.seed)}</span>
-      <span class="nm">${esc(p.name)}<small>reserved ${phClock(r.at)} · ${p.games}G · ${p.wins}W</small></span>
+      <span class="nm">${esc(p.name)}<small>${r.desk?"added by desk":"reserved"} ${phClock(r.at)} · ${p.games}G · ${p.wins}W</small></span>
       <button class="ib" data-ract="del" title="Remove reservation">✕</button></li>`;
   }).join("") : `<li class="empty" style="border:none;background:none">No reservations yet.</li>`;
 }
@@ -1173,6 +1179,29 @@ function reserveSlot(id){
   blip(SND_ADD);
   toast(`Slot #${resPos(id)} reserved! You'll be in line at ${openLabel()} 🎉`);
 }
+function adminReserve(text){
+  if(isOpen()){ toast("Open play is on now. Use Front Desk check-in to put people in the line."); return; }
+  const names = [...new Set(text.split(/[,\n]/).map(x=>x.trim().slice(0,24)).filter(Boolean))];
+  const date = upcomingDate(), today = phNow().date, base = Date.now();
+  const fresh = names.map((n,i)=>({n, id:newId(), seed:n+"#"+rid(), at:base+i}));   // decided once, so every replay matches
+  act(()=>{
+    const added=[], dup=[];
+    S.reservations = S.reservations.filter(r=>r.date>=today);
+    fresh.forEach(({n,id,seed,at})=>{
+      const ex = findByName(n);
+      const pid = ex ? ex.id : createPlayer(n, seed, id);
+      if(S.reservations.some(r=>r.id===pid && r.date===date)){ dup.push(n); return; }
+      S.reservations.push({id:pid, at, date, desk:true});
+      added.push(P(pid).name);
+    });
+    if(added.length){
+      blip(SND_ADD);
+      toast(added.length===1 ? `Slot reserved for ${added[0]} 📝` : `${added.length} slots reserved 📝`);
+      log(`📝 ${added.join(", ")} reserved a slot for ${openLabel()}`);
+    }
+    if(dup.length) toast(`Already reserved: ${dup.join(", ")}`);
+  });
+}
 function cancelReservation(id){
   act(()=>{ S.reservations = S.reservations.filter(r=>r.id!==id); });
 }
@@ -1338,6 +1367,10 @@ $("courts").addEventListener("click", e=>{
   if(b.dataset.start!==undefined){ const ci = +b.dataset.start; act(()=>{ startGame(ci); }); }
   else if(b.dataset.c!==undefined){ const ci = +b.dataset.c, w = b.dataset.w || null; act(()=>{ finish(ci, w); }); }
 });
+$("resForm").addEventListener("submit", e=>{
+  e.preventDefault(); if(!admin) return;
+  const v = $("resIn").value; if(v.trim()){ adminReserve(v); $("resIn").value=""; } $("resIn").focus();
+});
 $("resList").addEventListener("click", e=>{
   if(!admin) return;
   const b = e.target.closest("[data-ract]"); if(!b) return;
@@ -1353,7 +1386,7 @@ $("queue").addEventListener("click", e=>{
   if(what==="roll"){ const seed = p.name+"#"+rid(); blip(SND_POP); act(()=>{ if(P(id)) P(id).seed = seed; }); }
   if(what==="top"){ act(()=>{ if(S.queue.includes(id)) S.queue = [id, ...S.queue.filter(x=>x!==id)]; }); }
   if(what==="rest"){ const r = !p.resting; act(()=>{ const q=P(id); if(!q) return; q.resting = r; if(!r) q.since=Date.now(); autoFill(); }); }
-  if(what==="del"){ if(!confirm(`Remove ${p.name}?`)) return; act(()=>{ S.queue = S.queue.filter(x=>x!==id); if(onCourt(id)<0) delete S.players[id]; }); }
+  if(what==="del"){ if(!confirm(`Remove ${p.name} from the line? Their account and stats are kept.`)) return; act(()=>{ if(!S.queue.includes(id)) return; S.queue = S.queue.filter(x=>x!==id); log(`${nm(id)} left open play`); }); toast(`${p.name} removed from the line`); }
 });
 ["sOpen","sClose"].forEach(id=>$(id).addEventListener("change", e=>{
   if(!admin || !e.target.value) return;
