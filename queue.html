@@ -173,6 +173,40 @@ body.admin .player-only{display:none !important}
 .badge.shut{background:#999;color:#fff}
 .open-sign b.rent{background:#ff9f43;animation:none}
 .open-sign b.shut{background:#999;animation:none}
+/* ---------- challenge court ---------- */
+.ccrow{display:flex;gap:8px;align-items:stretch;margin-top:10px}
+.ccrow .vs{align-self:center;font-weight:700}
+.ccside{flex:1;background:rgba(0,0,0,.18);border:2px solid rgba(255,255,255,.25);padding:6px 8px;min-width:0}
+.ccside.hold{border-color:var(--yellow);background:rgba(255,217,61,.15)}
+.cclab{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#cfe9d8;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ccnames{font-weight:700;font-size:13px;margin:3px 0;overflow-wrap:anywhere}
+.ccscore{display:flex;align-items:center;gap:8px;justify-content:center}
+.ccscore b{font-size:30px;min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
+.ccscore button{width:38px;height:38px;border:3px solid var(--ink);background:#fff;color:var(--ink);font-size:20px;font-weight:700;cursor:pointer;box-shadow:2px 2px 0 var(--ink)}
+.ccscore button:active{transform:translate(2px,2px);box-shadow:none}
+.lockbtn{border:2px solid #fff;background:transparent;color:#fff;font-size:10px;font-weight:700;padding:1px 6px;cursor:pointer}
+.lockbtn.on{background:var(--yellow);color:var(--ink);border-color:var(--ink)}
+.ccban{margin-top:8px;padding:6px 10px;font-weight:700;text-align:center;font-size:13px;display:none;border:2px solid var(--ink)}
+.ccban.over{display:block;background:var(--yellow);color:var(--ink)}
+.ccban.die{display:block;background:#ff6b3a;color:#fff}
+.ccban.deuce{display:block;background:#fff3e0;color:#9a4a12}
+.ccban.switch{display:block;background:#1e1428;color:#c6e83a}
+.slots{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.slots select{width:100%;border:3px solid var(--ink);padding:5px;font-weight:700;background:#fff;color:var(--ink);font-size:13px;min-width:0}
+.slots .sl{font-size:10px;font-weight:700;letter-spacing:1px;grid-column:1/-1;margin-top:2px}
+.open-sign b.nextm{background:#c6e83a;animation:none;font-size:13px}
+.rulegrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.rulegrid label{font-size:12px;display:flex;flex-direction:column;gap:3px}
+.rulegrid input{border:3px solid var(--ink);padding:4px 6px;width:100%}
+#styleSel{border:3px solid var(--ink);padding:5px;font-weight:700;background:#fff;max-width:190px}
+.stand{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:10px}
+.stand th,.stand td{padding:4px 3px;border-bottom:1px dashed #d8cbb3;text-align:left}
+.stand th{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
+.stand td.n,.stand th.n{text-align:right;font-variant-numeric:tabular-nums}
+.glog{list-style:none;margin:0;padding:0;font-size:12px}
+.glog li{padding:4px 0;border-bottom:1px dashed #d8cbb3}
+.glog b{color:var(--green)}
+.stitle{font-size:11px;font-weight:700;letter-spacing:1px;margin:6px 0 4px;text-transform:uppercase}
 /* ---------- player levels ---------- */
 .lv{display:inline-block;font-size:9px;font-weight:700;padding:0 4px;border:2px solid var(--ink);color:var(--ink);margin-right:4px;text-transform:uppercase;letter-spacing:.5px;vertical-align:1px;white-space:nowrap}
 .lv0{background:#9be7a8}.lv1{background:#7ec8ff}.lv2{background:#c9a0ff}.lv3{background:#ffb36b}.lv4{background:#ff8a8a}.lvx{background:#e5e5e5;color:#666}
@@ -309,6 +343,32 @@ body.closed .closed-veil{display:flex}
       <ol id="queue"></ol>
     </div>
 
+    <div class="px card">
+      <h2>🏆 Today's standings</h2>
+      <div id="standings"></div>
+    </div>
+
+    <div class="px card admin-only">
+      <h2>🎮 Game style</h2>
+      <label class="row">Queue style
+        <select id="styleSel">
+          <option value="rotation">Rotation: everyone rotates</option>
+          <option value="challenge">Challenge court: winners stay</option>
+        </select></label>
+      <label class="row">Socials: no repeat partners <input type="checkbox" id="sSocials"></label>
+      <label class="row">Skill-balanced teams (uses levels) <input type="checkbox" id="sSkill"></label>
+      <div class="hint" id="styleHint"></div>
+      <div id="ccRules">
+        <div class="stitle">Challenge court rules</div>
+        <div class="rulegrid">
+          <label>Race to <input type="number" id="ccTarget" min="1" max="50"></label>
+          <label>Change sides at <input type="number" id="ccChange" min="1" max="50"></label>
+          <label>Max (deuce cap) <input type="number" id="ccCap" min="1" max="60"></label>
+          <label>Max wins in a row <input type="number" id="ccMax" min="1" max="20"></label>
+        </div>
+      </div>
+    </div>
+
     <div class="px card admin-only">
       <h2>👥 Players <span class="count" id="pcount">0</span></h2>
       <input type="text" id="pSearch" placeholder="Search a name" aria-label="Search players" autocomplete="off">
@@ -376,9 +436,10 @@ const KEY = "picklepals-v1";
 /* ================= state ================= */
 function defaults(){
   return {
-    players:{}, queue:[], seq:1, log:[],
+    players:{}, queue:[], seq:1, log:[], games:[], locked:[], pinned:[],
     courts:[{name:"Court 1",a:[],b:[],start:null},{name:"Court 2",a:[],b:[],start:null}],
-    settings:{auto:true,sound:true,warn:15,openTime:"17:00",closeTime:"23:00"},
+    settings:{auto:true,sound:true,warn:15,openTime:"17:00",closeTime:"23:00",
+              style:"rotation",socials:false,skill:false,ccTarget:11,ccCap:13,ccChange:6,ccMax:2},
     sessionDate:null, forceOpen:null, forceClosed:null, reservations:[]
   };
 }
@@ -644,15 +705,21 @@ function hydrate(v){
   s.players = s.players || {};
   Object.values(s.players).forEach(p=>{ p.games=p.games||0; p.wins=p.wins||0; p.resting=!!p.resting; });
   s.queue = arr(s.queue); s.log = arr(s.log); s.reservations = arr(s.reservations);
+  s.games = arr(s.games).map(g=>Object.assign({}, g, {A:arr(g.A), B:arr(g.B)}));
+  s.locked = arr(s.locked).map(arr).filter(t=>t.length===2);
+  s.pinned = arr(s.pinned).map(arr).filter(t=>t.length===2);
   s.settings = Object.assign(d.settings, s.settings||{});
   const cs = arr(s.courts);
-  s.courts = d.courts.map((dc,i)=>{ const c=cs[i]||{}; return {name:c.name||dc.name, a:arr(c.a), b:arr(c.b), start:c.start||null, mode:c.mode||"open", note:c.note||""}; });
+  s.courts = d.courts.map((dc,i)=>{ const c=cs[i]||{}; return {name:c.name||dc.name, a:arr(c.a), b:arr(c.b), start:c.start||null, mode:c.mode||"open", note:c.note||"",
+    staged:!!c.staged, sA:+c.sA||0, sB:+c.sB||0, streak:+c.streak||0, hold:c.hold?arr(c.hold):null}; });
   ["sessionDate","forceOpen","forceClosed"].forEach(k=>{ s[k]=s[k]||null; });
   return s;
 }
 // Every change goes through act(fn): fn edits S. On a shared database it is re-run inside a
 // transaction against the latest server copy, so two phones joining at once never overwrite each other.
-function act(fn){
+let RAND = Math.random;
+function act(fn0){
+  const seed = rid(), fn = ()=>{ RAND = rng(seed); try{ fn0(); } finally { RAND = Math.random; } };
   try{ fn(); }catch(e){ console.error(e); }
   if(!DB){ save(); render(); return; }
   render();
@@ -664,6 +731,7 @@ function act(fn){
 }
 const rid = () => Math.random().toString(36).slice(2,8);
 const newId = () => "p"+Date.now().toString(36)+rid();
+S = hydrate(S);   // device-only saves from older versions get the new fields
 async function connectDB(){
   if(window.PC_TEST_DB) DB = window.PC_TEST_DB;
   else if(FIREBASE_CONFIG){
@@ -685,7 +753,7 @@ async function connectDB(){
 function groups(){ const av=available(), g=[]; for(let i=0;i<av.length;i+=4) g.push(av.slice(i,i+4)); return g; }
 // only courts set to open play take games from the line; rental/closed courts are skipped
 const forPlay = c => (c.mode||"open")==="open";
-const openCourts = () => S.courts.map((c,i)=>(!c.start && forPlay(c))?i:null).filter(i=>i!==null);
+const openCourts = () => S.courts.map((c,i)=>(!c.start && !c.staged && forPlay(c))?i:null).filter(i=>i!==null);
 const LEVELS = ["Beginner","Novice","Novice Pro","Novice Pro Max","Intermediate"];
 const lvBadge = p => p && p.level ? `<span class="lv lv${LEVELS.indexOf(p.level)}">${esc(p.level)}</span>` : `<span class="lv lvx">No level</span>`;
 
@@ -728,12 +796,13 @@ function startGame(ci, quiet){
   const c = S.courts[ci]; if(c.start) return false;
   if(!forPlay(c)){ if(!quiet) toast(`${c.name} is set to ${c.mode==="rental"?"court rental":"closed"}.`); return false; }
   if(!isOpen()){ if(!quiet) toast(`Court is closed. Open play starts ${openLabel()}.`); return false; }
+  if(isCC()){ const ok = stageCourt(ci); if(!ok && !quiet) toast("Need 4 players in line to line up a match"); return ok; }
   const av = available();
   const n = av.length>=4 ? 4 : (av.length>=2 ? 2 : 0);
   if(!n){ if(!quiet) toast("Need at least 2 players in the queue"); return false; }
-  const picks = av.slice(0,n);
-  S.queue = S.queue.filter(id => !picks.includes(id));
-  if(n===4){ c.a=[picks[0],picks[1]]; c.b=[picks[2],picks[3]]; } else { c.a=[picks[0]]; c.b=[picks[1]]; }
+  let picks;
+  if(n===4){ const t = pickFourRotation(); c.a = t[0]; c.b = t[1]; picks = [...t[0], ...t[1]]; }
+  else { picks = av.slice(0,2); takeFromQueue(picks); c.a=[picks[0]]; c.b=[picks[1]]; }
   c.start = Date.now();
   blip(SND_START);
   const who = picks.map(nm).join(", ");
@@ -744,6 +813,7 @@ function startGame(ci, quiet){
 function finish(ci, winner){
   const c = S.courts[ci]; if(!c.start) return;
   const now = Date.now();
+  recordGame(ci, c.a, c.b, {w: winner || null});
   [...c.a,...c.b].forEach(id=>{ const p=P(id); if(p){ p.games++; p.since=now; } });
   let order = [...c.a,...c.b];
   if(winner){
@@ -759,8 +829,237 @@ function finish(ci, winner){
   autoFill();
 }
 function autoFill(){
-  if(!S.settings.auto || !isOpen()) return;
+  if(!isOpen()) return;
+  if(isCC()){ S.courts.forEach((c,i)=>{ if(!c.start && forPlay(c)) stageCourt(i); }); return; }
+  if(!S.settings.auto) return;
   S.courts.forEach((c,i)=>{ if(!c.start && forPlay(c) && available().length>=4) startGame(i,true); });
+}
+
+/* ================= team building: Socials, skill balance, Challenge Court ================= */
+const isCC = () => S.settings.style==="challenge";
+const CC = () => ({t:+S.settings.ccTarget||11, c:+S.settings.ccCap||13, ch:+S.settings.ccChange||6, max:+S.settings.ccMax||2});
+const lvNum = id => { const p=P(id), i = p&&p.level ? LEVELS.indexOf(p.level) : -1; return i>=0 ? i+1 : 2; };   // no level counts as Novice
+const teamLv = t => t.reduce((n,id)=>n+lvNum(id), 0);
+const team = t => (t&&t.length) ? t.map(nm).join(" & ") : "—";
+const pk = (a,b) => a<b ? a+"|"+b : b+"|"+a;
+const sameTeam = (x,y) => !!(x && y && x.length===y.length && x.every(id=>y.includes(id)));
+const todaysGames = () => { const d = S.sessionDate || phNow().date; return S.games.filter(g=>g.d===d); };
+function recordGame(ci, A, B, extra){
+  S.games.push(Object.assign({d:S.sessionDate||phNow().date, t:Date.now(), court:ci, A:A.slice(), B:B.slice()}, extra));
+  if(S.games.length > 600) S.games = S.games.slice(-600);
+}
+function partnerCounts(){
+  const m = {};
+  todaysGames().forEach(g=>[g.A,g.B].forEach(t=>{ if(t.length===2){ const k=pk(t[0],t[1]); m[k]=(m[k]||0)+1; } }));
+  return m;
+}
+function lastPartner(id){
+  const gs = todaysGames();
+  for(let i=gs.length-1;i>=0;i--) for(const t of [gs[i].A,gs[i].B]) if(t.length===2 && t.includes(id)) return t[0]===id?t[1]:t[0];
+  return null;
+}
+// How "bad" it is for a and b to be partners. Socials makes a repeat partner close to impossible.
+function pairCost(a,b,pc){
+  const n = pc[pk(a,b)]||0;
+  if(S.settings.socials) return n*1000;
+  if(S.settings.skill) return n + (lastPartner(a)===b ? 2 : 0);    // level balance comes first; variety only breaks ties
+  return n*10 + (lastPartner(a)===b ? 100 : 0);
+}
+function splitCost(t1,t2,pc){
+  return pairCost(t1[0],t1[1],pc) + pairCost(t2[0],t2[1],pc) + (S.settings.skill ? Math.abs(teamLv(t1)-teamLv(t2))*6 : 0);
+}
+function pickBest(opts){ const min = Math.min(...opts.map(o=>o.c)); const best = opts.filter(o=>o.c===min); return best[Math.floor(RAND()*best.length)]; }
+function shuffled(a){ a = a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(RAND()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function takeFromQueue(ids){ S.queue = S.queue.filter(x=>!ids.includes(x)); }
+const SPLITS = [[[0,1],[2,3]],[[0,2],[1,3]],[[0,3],[1,2]]];
+function bestSplit(f, pc){ return pickBest(SPLITS.map(sp=>{ const t1=sp[0].map(i=>f[i]), t2=sp[1].map(i=>f[i]); return {t1, t2, c:splitCost(t1,t2,pc)}; })); }
+
+// Rotation: the next 4 in line. With Socials on it may reach a few spots further down the line
+// (small cost per skipped spot) to avoid a repeat partner. With skill on, teams are balanced by level.
+function pickFourRotation(){
+  const av = available();
+  if(!S.settings.socials && !S.settings.skill){ const f = av.slice(0,4); takeFromQueue(f); return [[f[0],f[1]],[f[2],f[3]]]; }
+  const pc = partnerCounts(), W = av.slice(0, S.settings.socials ? 8 : 4), opts = [];
+  for(let i=1;i<W.length;i++) for(let j=i+1;j<W.length;j++) for(let k=j+1;k<W.length;k++){
+    const f = [W[0],W[i],W[j],W[k]], skip = (i-1)+(j-2)+(k-3);
+    SPLITS.forEach(sp=>{ const t1=sp[0].map(x=>f[x]), t2=sp[1].map(x=>f[x]); opts.push({t1, t2, c:splitCost(t1,t2,pc) + skip*3}); });
+  }
+  const b = pickBest(opts); takeFromQueue([...b.t1, ...b.t2]); return [b.t1, b.t2];
+}
+
+/* ---- Challenge Court (rules from the Challenge Court app, shared line across both courts) ----
+   Winners stay on until they hit the max wins in a row, then step off and stay together as a team in the line.
+   Losers split up and go to the back of the line (a "locked in" team stays together).
+   Challengers come from the front of the line: the first player picks, from the next few, the partner they've
+   played with least (Socials: never a repeat if possible; skill: closest to the holders' level). */
+const isPinned = t => !!t && t.length===2 && S.pinned.some(x=>sameTeam(x,t));
+function lockedWith(id){ const l = S.pinned.find(x=>x.includes(id)) || S.locked.find(x=>x.includes(id)); return l ? (l[0]===id?l[1]:l[0]) : null; }
+function unlockPair(id){ S.locked = S.locked.filter(x=>!x.includes(id)); }
+function queueUnits(){
+  const av = available(), seen = new Set(), u = [];
+  for(const id of av){
+    if(seen.has(id)) continue; seen.add(id);
+    const m = lockedWith(id);
+    if(m!==null && av.includes(m)){ seen.add(m); u.push([id,m]); } else u.push([id]);
+  }
+  return u;
+}
+function pickTeamCC(vs){
+  const u = queueUnits(); if(!u.length) return null;
+  if(u[0].length===2){ takeFromQueue(u[0]); return u[0].slice(); }
+  const p1 = u[0][0], singles = u.slice(1).filter(x=>x.length===1).map(x=>x[0]);
+  if(!singles.length){ const pr = u.find(x=>x.length===2); if(!pr) return null; takeFromQueue(pr); return pr.slice(); }
+  const pc = partnerCounts();
+  const opts = singles.slice(0, S.settings.socials ? 6 : 3).map((id,ix)=>({id,
+    c: pairCost(p1,id,pc) + (S.settings.skill && vs && vs.length===2 ? Math.abs(lvNum(p1)+lvNum(id)-teamLv(vs))*6 : 0) + (S.settings.socials ? ix*3 : 0)}));
+  const p2 = pickBest(opts).id; takeFromQueue([p1,p2]); return [p1,p2];
+}
+function pickFourCC(){
+  const teams = [], singles = []; let n = 0;
+  for(const x of queueUnits()){
+    if(n===4) break; if(n + x.length > 4) continue;
+    if(x.length===2) teams.push(x.slice()); else singles.push(x[0]);
+    n += x.length;
+  }
+  if(n < 4) return null;
+  if(singles.length===2) teams.push(singles);
+  else if(singles.length===4){ const b = bestSplit(singles, partnerCounts()); teams.push(b.t1, b.t2); }
+  takeFromQueue(teams.flat());
+  return RAND()<.5 ? [teams[0],teams[1]] : [teams[1],teams[0]];
+}
+// Line up the next match on a court (it stays editable until staff press "Send to court").
+function stageCourt(ci){
+  const c = S.courts[ci]; if(!c || c.start || !forPlay(c) || !isOpen()) return false;
+  if(!c.a.length && c.b.length){ c.a = c.b; c.b = []; }
+  if(!c.a.length){
+    if(available().length < 4) return false;
+    const r = pickFourCC(); if(!r) return false;
+    c.a = r[0]; c.b = r[1]; c.streak = 0; c.hold = null;
+  }
+  if(c.a.length && !c.b.length){ const t = pickTeamCC(c.a); if(t) c.b = t; }
+  c.staged = true;
+  return true;
+}
+function unstage(c){
+  if(!c || c.start) return;
+  const ids = [...c.a, ...c.b].filter(id=>P(id) && !S.queue.includes(id));
+  S.queue = [...ids, ...S.queue];
+  c.a = []; c.b = []; c.staged = false; c.streak = 0; c.hold = null; c.sA = 0; c.sB = 0;
+}
+function sendToCourt(ci){
+  const c = S.courts[ci]; if(!c || !c.staged || c.a.length<2 || c.b.length<2) return;
+  if(c.streak>0 && !sameTeam(c.a, c.hold)) c.streak = 0;   // holders were changed: streak resets
+  c.staged = false; c.hold = null; c.sA = 0; c.sB = 0; c.start = Date.now();
+  blip(SND_START); toast(`Game on! ${team(c.a)} vs ${team(c.b)}`);
+  log(`${c.name}: ${team(c.a)} vs ${team(c.b)}`);
+}
+function rerollCC(ci){
+  const c = S.courts[ci]; if(!c || !c.staged) return;
+  if(c.streak===0 && c.a.length && c.b.length){ S.queue = [...c.a, ...c.b, ...S.queue]; c.a = []; c.b = []; }
+  else if(c.b.length){ S.queue = [...c.b, ...S.queue]; c.b = []; }
+  c.staged = false; stageCourt(ci);
+}
+function swapSlot(ci, k, i, id){
+  const c = S.courts[ci]; if(!c || !c.staged || !c[k] || c[k][i]==null) return;
+  const cur = c[k][i]; if(!id || id===cur) return;
+  let done = false;
+  for(const t of ["a","b"]){ const j = c[t].indexOf(id); if(j>=0){ c[t][j] = cur; done = true; } }
+  if(!done){ const q = S.queue.indexOf(id); if(q<0) return; S.queue[q] = cur; }
+  c[k][i] = id;
+}
+function togglePin(ci, k){
+  const t = S.courts[ci] && S.courts[ci][k]; if(!t || t.length!==2) return;
+  if(isPinned(t)) S.pinned = S.pinned.filter(x=>!sameTeam(x,t));
+  else { S.pinned = S.pinned.filter(x=>!x.some(id=>t.includes(id))); S.pinned.push(t.slice()); }
+}
+function isOver(a,b){ const {t,c} = CC(), hi = Math.max(a,b), lo = Math.min(a,b); if(hi<t) return false; if(c<=t) return true; return hi-lo>=2 || hi>=c; }
+function validScore(a,b){
+  const {t,c} = CC(), hi = Math.max(a,b), lo = Math.min(a,b);
+  if(a===b || hi<t || hi>Math.max(c,t)) return false;
+  if(c<=t) return hi===t;
+  if(hi===t) return lo<=t-2;
+  if(hi<c) return hi-lo===2;
+  return lo===c-2 || lo===c-1;
+}
+function bannerFor(c){
+  const a = +c.sA, b = +c.sB, {t, c:cap, ch} = CC();
+  if(isOver(a,b)) return ["over", `GAME! ${team(a>b?c.a:c.b)} win ${Math.max(a,b)}–${Math.min(a,b)}${admin?" · tap Finish game":""}`];
+  if(cap>t && a===b && a===cap-1) return ["die", `${a}–${b} · DO OR DIE: next point wins`];
+  if(cap>t && a===b && a>=t-1) return ["deuce", `DEUCE ${a}–${b} · win by 2 (max ${cap})`];
+  if(Math.max(a,b)===ch && Math.min(a,b)<ch) return ["switch", `⇄ ${ch} POINTS: CHANGE SIDES`];
+  return null;
+}
+function finishCC(ci){
+  const c = S.courts[ci]; if(!c || !c.start) return;
+  const a = +c.sA, b = +c.sB; if(a===b) return;
+  const aWon = a>b, W = (aWon?c.a:c.b).slice(), L = (aWon?c.b:c.a).slice(), now = Date.now();
+  recordGame(ci, c.a, c.b, {sA:a, sB:b, streak:c.streak, cc:true});
+  [...c.a, ...c.b].forEach(id=>{ const p=P(id); if(p){ p.games++; p.since=now; } });
+  W.forEach(id=>{ if(P(id)) P(id).wins++; });
+  [...c.a, ...c.b].forEach(unlockPair);                     // a team that stepped off and played again is a normal team now
+  const streak = aWon ? c.streak+1 : 1;
+  const requeue = ids => ids.forEach(id=>{ if(P(id) && !S.queue.includes(id)) S.queue.push(id); });
+  requeue(isPinned(L) ? L : shuffled(L));                  // losers split up and go to the back
+  const stepOff = streak >= CC().max;
+  c.a = []; c.b = []; c.start = null; c.sA = 0; c.sB = 0; c.staged = false; c.streak = 0; c.hold = null;
+  if(stepOff){ requeue(W); S.locked = S.locked.filter(x=>!x.some(id=>W.includes(id))); S.locked.push(W.slice()); }
+  else { c.a = W.slice(); c.hold = W.slice(); c.streak = streak; }
+  const msg = `🏆 ${team(W)} win ${Math.max(a,b)}–${Math.min(a,b)} on ${c.name}` + (stepOff ? ` · ${streak} in a row, they step off` : " and stay on");
+  blip(SND_WIN); toast(msg); log(msg);
+  autoFill();
+}
+function courtModeHtml(c, i, live){
+  return `<div class="courtmode admin-only">
+        <label for="cm${i}">USE</label>
+        <select id="cm${i}" data-mode="${i}" ${live?'disabled title="Finish the game first"':""}>
+          <option value="open" ${c.mode==="open"?"selected":""}>Open play</option>
+          <option value="rental" ${c.mode==="rental"?"selected":""}>Court rental</option>
+          <option value="closed" ${c.mode==="closed"?"selected":""}>Closed</option>
+        </select>
+        ${c.mode!=="open" ? `<input data-note="${i}" maxlength="60" placeholder="${c.mode==="rental"?"e.g. Santos group until 7 PM":"Reason (optional)"}" value="${esc(c.note||"")}" aria-label="${esc(c.name)} note">` : ""}
+      </div>`;
+}
+function ccCard(c, i){
+  const live = !!c.start, full = c.a.length===2 && c.b.length===2, max = CC().max;
+  const holds = c.streak>0 && (live || sameTeam(c.a, c.hold));
+  const lab = k => k==="a" ? (holds ? `👑 Holding · ${c.streak}/${max} wins` : "Team A") : (holds ? "Challengers" : "Team B");
+  const lockB = k => c[k].length===2 ? `<button class="lockbtn admin-only ${isPinned(c[k])?"on":""}" data-pin="${i}:${k}" type="button" title="Locked-in teams stay together even after a loss">${isPinned(c[k])?"🔒 Locked in":"🔓 Lock in"}</button>` : "";
+  const side = k => `<div class="ccside ${k==="a"&&holds?"hold":""}">
+      <div class="cclab">${lab(k)} ${lockB(k)}</div>
+      <div class="ccnames">${c[k].length ? c[k].map(id=>esc(nm(id))+" "+lvBadge(P(id))).join("<br>") : "Waiting…"}</div>
+      ${live ? `<div class="ccscore"><button class="admin-only" data-sc="${i}:${k==="a"?"A":"B"}:-1" type="button" aria-label="minus">−</button><b>${k==="a"?c.sA:c.sB}</b><button class="admin-only" data-sc="${i}:${k==="a"?"A":"B"}:1" type="button" aria-label="plus">+</button></div>` : ""}
+    </div>`;
+  const inner = `<div class="side a">${c.a.map(spot).join("")}</div><div class="side b">${c.b.map(spot).join("")}</div>` +
+    (live ? `<div class="ballx"><div class="ball"></div></div>` : `<div class="open-sign" style="justify-content:flex-start;padding-top:6px"><b class="nextm">${full?"NEXT MATCH":"WAITING FOR CHALLENGERS"}</b></div>`);
+  const ban = live ? bannerFor(c) : null;
+  let slots = "";
+  if(!live && full && admin){
+    const q = available();
+    const slot = (k,j) => {
+      const cur = c[k][j];
+      const others = ["a","b"].flatMap(t=>c[t].map((id,x)=>({id,t,x}))).filter(o=>!(o.t===k && o.x===j));
+      return `<select data-slot="${i}:${k}:${j}" aria-label="Team ${k.toUpperCase()} player ${j+1}">
+        <option value="${cur}" selected>${esc(nm(cur))}</option>
+        <optgroup label="Swap with player in this match">${others.map(o=>`<option value="${o.id}">${esc(nm(o.id))} (Team ${o.t.toUpperCase()})</option>`).join("")}</optgroup>
+        ${q.length ? `<optgroup label="Bring in from the line">${q.map((id,n)=>`<option value="${id}">#${n+1} ${esc(nm(id))}</option>`).join("")}</optgroup>` : ""}
+      </select>`;
+    };
+    slots = `<div class="slots admin-only"><div class="sl">EDIT TEAM A</div>${slot("a",0)}${slot("a",1)}<div class="sl">EDIT TEAM B</div>${slot("b",0)}${slot("b",1)}</div>`;
+  }
+  let actions;
+  if(live) actions = `<button class="btn primary grow" data-fin="${i}" type="button">✔ Finish game</button><button class="btn" data-sc0="${i}" type="button">Reset score</button>`;
+  else if(full) actions = `<button class="btn primary grow" data-send="${i}" type="button">▶ Send to court</button><button class="btn" data-reroll="${i}" type="button">🎲 Re-roll ${holds?"challengers":"teams"}</button>`;
+  else actions = `<button class="btn" data-unstage="${i}" type="button">↩ Send back to the line</button>`;
+  return `<div class="court-card">
+      <div class="court-head"><h3>${esc(c.name)}${live?`<span class="badge">PLAYING</span>`:`<span class="badge open">${full?"NEXT MATCH":"WAITING"}</span>`}</h3>
+        <span class="timer" data-start="${c.start||""}">${live?mmss(Date.now()-c.start):"--:--"}</span></div>
+      <div class="court c${i+1} ${live?"":"idle"}"><div class="lines"><div class="kitchen"></div><div class="cl"></div><div class="cr"></div></div><div class="net"></div>${inner}</div>
+      <div class="ccrow">${side("a")}<span class="vs">VS</span>${side("b")}</div>
+      ${live ? `<div class="ccban ${ban?ban[0]:""}">${ban?esc(ban[1]):""}</div>` : ""}
+      ${slots}
+      <div class="actions admin-only">${actions}</div>
+      ${courtModeHtml(c, i, live)}
+    </div>`;
 }
 
 /* ================= render: courts / board / desk ================= */
@@ -773,6 +1072,7 @@ function renderCourts(){
   let gi = 0;
   const av = available();
   $("courts").innerHTML = S.courts.map((c,i)=>{
+    if(isCC() && forPlay(c) && (c.start || c.staged)) return ccCard(c, i);
     const live = !!c.start;
     let inner, teams="", actions;
     if(live){
@@ -796,7 +1096,8 @@ function renderCourts(){
       const next = g[gi++] || [];
       inner = `<div class="open-sign"><b>OPEN COURT</b><small>${next.length? "Next up: "+next.map(id=>esc(nm(id))).join(", ") : "Waiting for players…"}</small></div>`;
       const n = av.length>=4?4:(av.length>=2?2:0);
-      actions = `<button class="btn primary grow" data-start="${i}" ${n?"":"disabled"}>▶ Start ${n===2?"singles":"game"}</button>`;
+      actions = isCC() ? `<button class="btn primary grow" data-start="${i}" ${av.length>=4?"":"disabled"}>🎯 Line up a match</button>`
+                       : `<button class="btn primary grow" data-start="${i}" ${n?"":"disabled"}>▶ Start ${n===2?"singles":"game"}</button>`;
     }
     return `<div class="court-card">
       <div class="court-head"><h3>${esc(c.name)}${courtBadge(c, live)}</h3>
@@ -804,15 +1105,7 @@ function renderCourts(){
       <div class="court c${i+1} ${live?"":"idle"}"><div class="lines"><div class="kitchen"></div><div class="cl"></div><div class="cr"></div></div><div class="net"></div>${inner}</div>
       <div class="teams">${teams}</div>
       <div class="actions admin-only">${actions}</div>
-      <div class="courtmode admin-only">
-        <label for="cm${i}">USE</label>
-        <select id="cm${i}" data-mode="${i}" ${live?'disabled title="Finish the game first"':""}>
-          <option value="open" ${c.mode==="open"?"selected":""}>Open play</option>
-          <option value="rental" ${c.mode==="rental"?"selected":""}>Court rental</option>
-          <option value="closed" ${c.mode==="closed"?"selected":""}>Closed</option>
-        </select>
-        ${c.mode!=="open" ? `<input data-note="${i}" maxlength="60" placeholder="${c.mode==="rental"?"e.g. Santos group until 7 PM":"Reason (optional)"}" value="${esc(c.note||"")}" aria-label="${esc(c.name)} note">` : ""}
-      </div>
+      ${courtModeHtml(c, i, live)}
     </div>`;
   }).join("");
 }
@@ -829,17 +1122,21 @@ function renderBoard(){
   const now = S.courts.map(c=>{
     if(!c.start && c.mode==="rental") return `<div class="brow"><span>${esc(c.name)}</span><span style="color:#ffb36b">RENTAL</span></div>${c.note?`<div class="brow dim" style="color:#ffd8b0;text-shadow:none;font-size:12px">${esc(c.note)}</div>`:""}`;
     if(!c.start && c.mode==="closed") return `<div class="brow"><span>${esc(c.name)}</span><span class="dim">CLOSED</span></div>`;
+    if(!c.start && c.staged) return `<div class="brow"><span>${esc(c.name)}</span><span style="color:#c6e83a">NEXT MATCH</span></div>
+            <div class="brow dim" style="color:#e6d3ff;text-shadow:none;font-size:12px">${c.a.map(short).join("/")} v ${c.b.length?c.b.map(short).join("/"):"?"}</div>`;
     if(!c.start) return `<div class="brow"><span>${esc(c.name)}</span><span class="open">OPEN</span></div>`;
-    return `<div class="brow"><span>${esc(c.name)}</span><span class="timer" data-start="${c.start}">${mmss(Date.now()-c.start)}</span></div>
+    return `<div class="brow"><span>${esc(c.name)}${isCC()&&c.streak>0?" 👑":""}</span>${isCC()?`<span style="color:#fff3c4">${c.sA}–${c.sB}</span>`:""}<span class="timer" data-start="${c.start}">${mmss(Date.now()-c.start)}</span></div>
             <div class="brow dim" style="color:#e6d3ff;text-shadow:none;font-size:12px">${c.a.map(short).join("/")} v ${c.b.map(short).join("/")}</div>`;
   }).join("");
   let next;
   const g0 = g[0];
   if(!g0) next = `<div class="bnext dim">NO ONE WAITING</div><div class="bwait">Check in at the front desk →</div>`;
   else {
-    if(g0.length===4) next = `<div class="bnext">${short(g0[0])} &amp; ${short(g0[1])}<span class="v">VS</span>${short(g0[2])} &amp; ${short(g0[3])}</div>`;
+    if(isCC()) next = `<div class="bnext">${g0.map(short).join(", ")}</div><div class="bwait">Next challengers come from the front of the line</div>`;
+    else if(g0.length===4) next = `<div class="bnext">${short(g0[0])} &amp; ${short(g0[1])}<span class="v">VS</span>${short(g0[2])} &amp; ${short(g0[3])}</div>`;
     else next = `<div class="bnext">${g0.map(short).join(", ")}</div><div class="bwait">Need ${4-g0.length} more for doubles</div>`;
-    if(open.length && g0.length>=2) next += `<div class="bcall">▶ HEAD TO ${esc(S.courts[open[0]].name)}!</div>`;
+    if(isCC()){}
+    else if(open.length && g0.length>=2) next += `<div class="bcall">▶ HEAD TO ${esc(S.courts[open[0]].name)}!</div>`;
     else if(!open.length) next += `<div class="bwait">Next open court</div>`;
   }
   let deck = g.slice(1,4).map((grp,i)=>`<div class="bdeck"><b>${i+2}.</b> ${grp.map(short).join(", ")}${grp.length<4?` <span class="dim">(+${4-grp.length})</span>`:""}</div>`).join("");
@@ -849,10 +1146,10 @@ function renderBoard(){
   const live = S.courts.some(c=>c.start);
   if(isOpen()){
     $("board").innerHTML = `<div class="board-title">★ NEXT UP ★</div>
-      <div class="bsched">OPEN PLAY NOW · UNTIL ${closeLabel()} PH TIME</div>
+      <div class="bsched">${isCC()?"CHALLENGE COURT":"OPEN PLAY"} NOW · UNTIL ${closeLabel()} PH TIME${S.settings.socials?" · SOCIALS":""}${S.settings.skill?" · SKILL-BALANCED":""}</div>
       <div class="board-grid">
         <div><h4>On court</h4>${now}</div>
-        <div><h4>Next game</h4>${next}</div>
+        <div><h4>${isCC()?"Next in line":"Next game"}</h4>${next}</div>
         <div><h4>On deck</h4>${deck}</div>
       </div>
       <div class="ticker"><span id="tickerText"></span></div>`;
@@ -886,7 +1183,7 @@ function renderQueue(){
     return `<li class="${p.resting?"resting":""} ${nextIds.has(id)?"next":""} ${id===userId?"me":""}" data-id="${id}">
       <span class="pos">${pos}</span>
       <span class="av" data-act="roll" title="${admin?"Re-roll avatar":""}">${sprite(p.seed)}</span>
-      <span class="nm">${esc(p.name)}<small>${lvBadge(p)}${p.games}G · ${p.wins}W · <span class="wait" data-since="${p.since}">${p.resting?"resting":mins(Date.now()-p.since)}</span></small></span>
+      <span class="nm">${esc(p.name)}<small>${lvBadge(p)}${p.games}G · ${p.wins}W${isCC() && lockedWith(id)!==null ? ` · 🔗 w/ ${esc(nm(lockedWith(id)))}` : ""} · <span class="wait" data-since="${p.since}">${p.resting?"resting":mins(Date.now()-p.since)}</span></small></span>
       <button class="ib admin-only" data-act="top" title="Move to front">⤒</button>
       <button class="ib admin-only" data-act="rest" title="${p.resting?"Back in":"Sit out"}">${p.resting?"↩":"☕"}</button>
       <button class="ib admin-only" data-act="del" title="Remove from line">✕</button>
@@ -929,6 +1226,47 @@ function renderPlayers(){
       </select></li>`).join("")
     : `<li class="empty" style="border:none;background:none">${all.length?"No match.":"No players yet."}</li>`;
 }
+function renderStandings(){
+  const gs = todaysGames(), ind = {}, pairs = {};
+  gs.forEach(g=>{
+    const aWon = g.sA!=null ? g.sA>g.sB : (g.w==="a" ? true : g.w==="b" ? false : null);
+    if(aWon===null) return;
+    [[g.A, aWon, g.sA, g.sB], [g.B, !aWon, g.sB, g.sA]].forEach(([t, won, f, ag])=>{
+      t.forEach(id=>{ const r = ind[id] || (ind[id] = {id, w:0, l:0, pd:0}); won ? r.w++ : r.l++; if(f!=null) r.pd += f-ag; });
+      if(t.length===2){ const k = pk(t[0],t[1]); const r = pairs[k] || (pairs[k] = {ids:t.slice(), w:0, l:0, pd:0}); won ? r.w++ : r.l++; if(f!=null) r.pd += f-ag; }
+    });
+  });
+  const sort = (x,y) => y.w-x.w || y.pd-x.pd || x.l-y.l;
+  const pl = Object.values(ind).filter(r=>P(r.id)).sort(sort).slice(0,10);
+  const tm = Object.values(pairs).sort(sort).slice(0,5);
+  const pd = n => (n>0?"+":"")+n;
+  if(!gs.length){ $("standings").innerHTML = `<div class="empty">No games yet today.</div>`; return; }
+  const scoreTxt = g => g.sA!=null ? `<b>${g.sA}–${g.sB}</b>` : (g.w ? "def." : "vs");
+  const gl = gs.slice(-8).reverse().map(g=>{
+    const aWon = g.sA!=null ? g.sA>g.sB : g.w==="a", bWon = g.sA!=null ? g.sB>g.sA : g.w==="b";
+    const A = aWon ? `<b>${esc(team(g.A))}</b>` : esc(team(g.A)), B = bWon ? `<b>${esc(team(g.B))}</b>` : esc(team(g.B));
+    return `<li>C${(g.court||0)+1} · ${g.sA==null && bWon ? `${B} def. ${A}` : `${A} ${scoreTxt(g)} ${B}`}</li>`;
+  }).join("");
+  $("standings").innerHTML = `
+    <div class="stitle">Players</div>
+    <table class="stand"><tr><th>#</th><th>Player</th><th class="n">W</th><th class="n">L</th><th class="n">+/−</th></tr>
+      ${pl.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(nm(r.id))}</td><td class="n"><b>${r.w}</b></td><td class="n">${r.l}</td><td class="n">${pd(r.pd)}</td></tr>`).join("")}</table>
+    ${tm.length ? `<div class="stitle">Teams</div>
+    <table class="stand"><tr><th>#</th><th>Team</th><th class="n">W</th><th class="n">L</th><th class="n">+/−</th></tr>
+      ${tm.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(team(r.ids))}</td><td class="n"><b>${r.w}</b></td><td class="n">${r.l}</td><td class="n">${pd(r.pd)}</td></tr>`).join("")}</table>` : ""}
+    <div class="stitle">Latest games</div><ul class="glog">${gl}</ul>`;
+}
+function renderStyle(){
+  const st = S.settings, set = (id, prop, v) => { const el = $(id); if(el && document.activeElement!==el) el[prop] = v; };
+  set("styleSel", "value", st.style || "rotation");
+  set("sSocials", "checked", !!st.socials);
+  set("sSkill", "checked", !!st.skill);
+  set("ccTarget", "value", CC().t); set("ccChange", "value", CC().ch); set("ccCap", "value", CC().c); set("ccMax", "value", CC().max);
+  $("ccRules").style.display = isCC() ? "" : "none";
+  $("styleHint").textContent = isCC()
+    ? `Winners stay on (up to ${CC().max} in a row, then they step off together). Losers split up and go to the back. Each court lines up its next match for you to check, then you press Send to court.`
+    : "Everyone rotates off after each game. Winners go to the back of the line after losers.";
+}
 function currentNextIds(){
   return new Set(available().slice(0, Math.max(1, openCourts().length)*4));
 }
@@ -939,7 +1277,7 @@ function render(){
   $("neon").className = "neon " + (o?"on":"off");
   $("neon").textContent = o ? "OPEN" : "CLOSED";
   $("veilText").textContent = `Open play starts at ${openLabel()} (PH time)`;
-  renderBar(); renderCourts(); renderBoard(); renderQueue(); renderReservations(); renderPlayers(); syncLounge();
+  renderBar(); renderCourts(); renderBoard(); renderQueue(); renderReservations(); renderPlayers(); renderStandings(); renderStyle(); syncLounge();
 }
 
 /* ================= lounge simulation ================= */
@@ -1218,7 +1556,7 @@ function renderBar(){
     // once the gym is closed, the old line no longer matters: players reserve for the next session
     const ci = onCourt(u.id), inQ = open && S.queue.includes(u.id);
     let status, btns = "";
-    if(ci>=0) status = `<span class="status go">🏓 You're on ${esc(S.courts[ci].name)}!</span>`;
+    if(ci>=0) status = S.courts[ci].start ? `<span class="status go">🏓 You're on ${esc(S.courts[ci].name)}!</span>` : `<span class="status go">🟡 Next match on ${esc(S.courts[ci].name)}: get ready!</span>`;
     else if(inQ && u.resting) status = `<span class="status">☕ Sitting out (spot saved)</span>`;
     else if(inQ){
       const pos = available().indexOf(u.id)+1;
@@ -1438,12 +1776,14 @@ function checkOpen(){
   const today = phNow().date;
   if(o){
     const fresh = S.sessionDate !== today;
-    if(fresh || (S.settings.auto && openCourts().length && available().length>=4)){
+    if(fresh || (openCourts().length && available().length>=4)){
       act(()=>{
         if(S.sessionDate !== today){
           // a new day of open play: start with a fresh line
           S.sessionDate = today;
           Object.values(S.players).forEach(p=>{ p.resting=false; });
+          S.locked = [];
+          S.courts.forEach(c=>{ if(!c.start){ c.a=[]; c.b=[]; c.staged=false; c.streak=0; c.hold=null; c.sA=0; c.sB=0; } });
           // reserved players start the line, in the order they reserved
           const res = S.reservations.filter(r=>r.date===today && S.players[r.id]).sort((a,b)=>a.at-b.at);
           const now = Date.now();
@@ -1469,9 +1809,23 @@ window.addEventListener("storage", e=>{ if(!DB && e.key===KEY){ S = load(); rend
 
 /* ================= events ================= */
 $("addForm").addEventListener("submit", e=>{ e.preventDefault(); if(!admin) return; const v=$("nameIn").value; if(v.trim()){ addPlayers(v); $("nameIn").value=""; } $("nameIn").focus(); });
-$("courts").addEventListener("click", e=>{
+$("courts").addEventListener("click", async e=>{
   if(!admin) return;
   const b = e.target.closest("button"); if(!b) return;
+  const d = b.dataset;
+  if(d.sc!==undefined){ const [ci, side, n] = d.sc.split(":"); act(()=>{ const c=S.courts[+ci]; if(c && c.start){ const k="s"+side; c[k] = Math.max(0, Math.min(99, (+c[k]||0) + (+n))); } }); return; }
+  if(d.sc0!==undefined){ const ci = +d.sc0; act(()=>{ const c=S.courts[ci]; if(c && c.start){ c.sA=0; c.sB=0; } }); return; }
+  if(d.send!==undefined){ const ci = +d.send; act(()=>sendToCourt(ci)); return; }
+  if(d.reroll!==undefined){ const ci = +d.reroll; act(()=>rerollCC(ci)); toast("Teams re-rolled 🎲"); return; }
+  if(d.unstage!==undefined){ const ci = +d.unstage; act(()=>{ unstage(S.courts[ci]); }); toast("Sent back to the front of the line"); return; }
+  if(d.pin!==undefined){ const [ci, k] = d.pin.split(":"); const t = S.courts[+ci][k], was = isPinned(t);
+    act(()=>togglePin(+ci, k)); toast(was ? `🔓 ${team(t)} unlocked: they split up after a loss` : `🔒 ${team(t)} locked in: they stay together even if they lose`); return; }
+  if(d.fin!==undefined){
+    const ci = +d.fin, c = S.courts[ci], a = +c.sA, bb = +c.sB;
+    if(a===bb){ toast("Scores are tied: no winner yet"); return; }
+    if(!validScore(a,bb)){ const r = CC(); if(!(await confirmBox(`${a}–${bb} doesn't fit the rules (race to ${r.t}, max ${r.c}). Save anyway?`, "Save"))) return; }
+    act(()=>finishCC(ci)); return;
+  }
   if(b.dataset.start!==undefined){ const ci = +b.dataset.start; act(()=>{ startGame(ci); }); }
   else if(b.dataset.c!==undefined){ const ci = +b.dataset.c, w = b.dataset.w || null; act(()=>{ finish(ci, w); }); }
 });
@@ -1482,9 +1836,13 @@ $("resForm").addEventListener("submit", e=>{
 $("courts").addEventListener("change", e=>{
   if(!admin) return;
   const t = e.target;
+  if(t.dataset.slot!==undefined){
+    const [ci, k, j] = t.dataset.slot.split(":"), id = t.value;
+    act(()=>swapSlot(+ci, k, +j, id)); return;
+  }
   if(t.dataset.mode!==undefined){
     const ci = +t.dataset.mode, mode = t.value;
-    act(()=>{ const c=S.courts[ci]; if(!c || c.start) return; c.mode = mode; if(mode==="open") c.note = ""; log(`${c.name}: ${mode==="open"?"open play":mode==="rental"?"court rental":"closed"}`); autoFill(); });
+    act(()=>{ const c=S.courts[ci]; if(!c || c.start) return; if(mode!=="open") unstage(c); c.mode = mode; if(mode==="open") c.note = ""; log(`${c.name}: ${mode==="open"?"open play":mode==="rental"?"court rental":"closed"}`); autoFill(); });
     toast(`${S.courts[ci].name} → ${mode==="open"?"Open play":mode==="rental"?"Court rental":"Closed"}`);
   }
   if(t.dataset.note!==undefined){
@@ -1528,7 +1886,21 @@ $("queue").addEventListener("click", async e=>{
 $("bOpenNow").addEventListener("click", ()=>{ if(!admin) return; const t=phNow().date; act(()=>{ S.forceOpen=t; S.forceClosed=null; }); checkOpen(); });
 $("bCloseNow").addEventListener("click", async ()=>{ if(!admin) return; if(!(await confirmBox("Close the court now? No new games will start.", "Close"))) return; const t=phNow().date; act(()=>{ S.forceClosed=t; S.forceOpen=null; }); checkOpen(); });
 $("bSched").addEventListener("click", ()=>{ if(!admin) return; act(()=>{ S.forceOpen=null; S.forceClosed=null; }); checkOpen(); toast("Following the schedule again"); });
-["sAuto","sSound","sWarn","bShuffle","bStats","bClear","sOpen","sClose","bOpenNow","bCloseNow","bSched"].forEach(id=>$(id).addEventListener("click", e=>{ if(!admin){ e.preventDefault(); e.stopImmediatePropagation(); } }, true));
+$("styleSel").addEventListener("change", e=>{
+  if(!admin) return; const v = e.target.value === "challenge" ? "challenge" : "rotation";
+  act(()=>{ if(S.settings.style===v) return; S.settings.style = v; S.courts.forEach(unstage); S.locked = []; log(`Game style: ${v==="challenge"?"Challenge court":"Rotation"}`); autoFill(); });
+  toast(v==="challenge" ? "Challenge court on: winners stay" : "Rotation on: everyone rotates");
+});
+[["sSocials","socials","Socials: no repeat partners"],["sSkill","skill","Skill-balanced teams"]].forEach(([id,key,label])=>$(id).addEventListener("change", e=>{
+  if(!admin) return; const v = e.target.checked;
+  act(()=>{ S.settings[key] = v; });
+  toast(`${label}: ${v?"on":"off"}`);
+}));
+[["ccTarget","ccTarget",11],["ccChange","ccChange",6],["ccCap","ccCap",13],["ccMax","ccMax",2]].forEach(([id,key,def])=>$(id).addEventListener("change", e=>{
+  if(!admin) return; const v = Math.max(1, Math.min(60, Math.round(+e.target.value)||def));
+  act(()=>{ S.settings[key] = v; });
+}));
+["sAuto","sSound","sWarn","bShuffle","bStats","bClear","sOpen","sClose","bOpenNow","bCloseNow","bSched","styleSel","sSocials","sSkill","ccTarget","ccChange","ccCap","ccMax"].forEach(id=>$(id).addEventListener("click", e=>{ if(!admin){ e.preventDefault(); e.stopImmediatePropagation(); } }, true));
 $("sAuto").addEventListener("change", e=>{ if(!admin) return; const v=e.target.checked; act(()=>{ S.settings.auto=v; autoFill(); }); });
 $("sSound").addEventListener("change", e=>{ if(!admin) return; const v=e.target.checked; act(()=>{ S.settings.sound=v; }); });
 $("sWarn").addEventListener("change", e=>{ if(!admin) return; const v=Math.max(1,Math.min(120,+e.target.value||15)); act(()=>{ S.settings.warn=v; }); tick(); });
