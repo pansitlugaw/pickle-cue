@@ -336,7 +336,7 @@ body.closed .closed-veil{display:flex}
       <button type="button" data-tab="staff">Staff</button>
     </div>
     <div class="lbody" id="lbody"></div>
-    <button class="watch" id="bWatch" type="button">👀 Just watch the gym</button>
+    <button class="watch" id="bWatch" type="button">👀 Just watch the courts</button>
   </div>
 </div>
 
@@ -679,7 +679,7 @@ function addPlayers(text){
       if(open){
         toast(added.length===1? `${added[0]} checked in!` : `${added.length} players checked in!`);
         log(added.length===1? `Welcome ${added[0]}!` : `Welcome ${added.join(", ")}!`);
-      } else toast(`Saved. Gym is closed, so they can join at ${openLabel()}.`);
+      } else toast(`Saved. Court is closed, so they can join at ${openLabel()}.`);
     }
     if(dup.length) toast(`Already in line or playing: ${dup.join(", ")}`);
     autoFill();
@@ -694,7 +694,7 @@ function findByName(n){ n=String(n).trim().toLowerCase(); return Object.values(S
 const onCourt = id => S.courts.findIndex(c=>c.a.includes(id)||c.b.includes(id));
 function startGame(ci, quiet){
   const c = S.courts[ci]; if(c.start) return false;
-  if(!isOpen()){ if(!quiet) toast(`Gym is closed. Open play starts ${openLabel()}.`); return false; }
+  if(!isOpen()){ if(!quiet) toast(`Court is closed. Open play starts ${openLabel()}.`); return false; }
   const av = available();
   const n = av.length>=4 ? 4 : (av.length>=2 ? 2 : 0);
   if(!n){ if(!quiet) toast("Need at least 2 players in the queue"); return false; }
@@ -801,7 +801,7 @@ function renderBoard(){
       </div>
       <div class="ticker"><span id="tickerText"></span></div>`;
   } else {
-    $("board").innerHTML = `<div class="board-title" style="color:#aaa;text-shadow:none">★ GYM CLOSED ★</div>
+    $("board").innerHTML = `<div class="board-title" style="color:#aaa;text-shadow:none">★ COURT CLOSED ★</div>
       <div class="bclosed">
         <div class="bnext">OPEN PLAY STARTS ${openLabel()}</div>
         <div class="bwait">PH TIME · ENDS ${closeLabel()} · OPENS IN</div>
@@ -1091,6 +1091,23 @@ function ask(title, msg){
     inp.onkeydown=e=>{ if(e.key==="Enter") done(inp.value); if(e.key==="Escape") done(null); };
   });
 }
+// "Are you sure?" box drawn by the page itself. The built-in browser pop-up is blocked in some
+// browsers (and in-app browsers like Messenger), where it silently answers "no".
+function confirmBox(msg, okLabel){
+  return new Promise(res=>{
+    const m=$("modal"), inp=$("mInput"), ok=$("mOk"), cancel=$("mCancel");
+    $("mTitle").textContent = "Are you sure?"; $("mMsg").textContent = msg;
+    inp.style.display = "none"; ok.textContent = okLabel || "Yes";
+    m.classList.add("show"); setTimeout(()=>ok.focus(), 30);
+    const kd = e=>{ if(e.key==="Escape") done(false); };
+    const done = v=>{
+      m.classList.remove("show"); inp.style.display = ""; ok.textContent = "OK";
+      ok.onclick = cancel.onclick = null; document.removeEventListener("keydown", kd, true); res(v);
+    };
+    document.addEventListener("keydown", kd, true);
+    ok.onclick = ()=>done(true); cancel.onclick = ()=>done(false);
+  });
+}
 async function newPin(){
   const a = await ask("Create admin PIN","Pick a PIN (4+ characters). Only people who know it can change the queue."); if(a===null) return false;
   if(a.length<4){ toast("PIN needs at least 4 characters"); return false; }
@@ -1126,7 +1143,7 @@ function renderBar(){
       status = currentNextIds().has(u.id) ? `<span class="status go">⭐ You're NEXT! Get ready</span>` : `<span class="status">#${pos} in line</span>`;
     }
     else if(!open && resPos(u.id)) status = `<span class="status go">📝 Slot #${resPos(u.id)} reserved · in line at ${openLabel()}</span>`;
-    else status = open ? `<span class="status">Not in open play yet</span>` : `<span class="status">Gym opens ${openLabel()} PH time</span>`;
+    else status = open ? `<span class="status">Not in open play yet</span>` : `<span class="status">Court opens ${openLabel()} PH time</span>`;
     if(ci<0 && !inQ){
       if(open) btns += `<button class="btn sm primary" data-bar="join" type="button">▶ Join open play</button>`;
       else if(resPos(u.id)) btns += `<button class="btn sm" data-bar="unreserve" type="button">✖ Cancel reservation</button>`;
@@ -1141,14 +1158,14 @@ function renderBar(){
     h = `<span class="me">${sprite(u.seed)}<span>${esc(u.name)}</span></span>${status}<span class="dim" style="color:#b9a8c9;font-size:12px">${u.games}G · ${u.wins}W</span><span class="spacer"></span>${btns}`;
   } else {
     h = `<span class="pill" style="background:var(--green)">WATCHING</span>
-      <span>${open ? `Open play is ON until ${closeLabel()} PH time` : `Gym closed · open play starts ${openLabel()} PH time`}</span>
+      <span>${open ? `Open play is ON until ${closeLabel()} PH time` : `Court closed · open play starts ${openLabel()} PH time`}</span>
       <span class="spacer"></span>
       <button class="btn sm primary" data-bar="login" type="button">👤 Log in to play</button>`;
   }
   if(DB) h = `<span title="${LIVE===false?"Reconnecting…":"Connected"}">${!READY||LIVE===false?"🔴":"🟢"}</span>` + h;
   $("modebar").innerHTML = h;
 }
-$("modebar").addEventListener("click", e=>{
+$("modebar").addEventListener("click", async e=>{
   const b = e.target.closest("[data-bar]"); if(!b) return;
   const what = b.dataset.bar, u = me();
   if(what==="login") openLogin("login");
@@ -1160,10 +1177,10 @@ $("modebar").addEventListener("click", e=>{
   if(!u) return;
   if(what==="join") joinOpenPlay(u.id);
   if(what==="reserve") reserveSlot(u.id);
-  if(what==="unreserve"){ if(!confirm("Cancel your reservation? You'll lose your slot.")) return; cancelReservation(u.id); toast("Reservation cancelled"); }
+  if(what==="unreserve"){ if(!(await confirmBox("Cancel your reservation? You'll lose your slot.", "Cancel it"))) return; cancelReservation(u.id); toast("Reservation cancelled"); }
   const id = u.id;
   if(what==="rest"){ const r = !u.resting; act(()=>{ const p=P(id); if(!p) return; p.resting = r; if(!r) p.since=Date.now(); autoFill(); }); toast(r?"Spot saved. Rest up! ☕":"Welcome back! 💪"); }
-  if(what==="leave"){ if(!confirm("Leave the line? You'll lose your spot.")) return; act(()=>{ if(!S.queue.includes(id)) return; S.queue = S.queue.filter(x=>x!==id); log(`${nm(id)} left open play`); }); }
+  if(what==="leave"){ if(!(await confirmBox("Leave the line? You'll lose your spot.", "Leave"))) return; act(()=>{ if(!S.queue.includes(id)) return; S.queue = S.queue.filter(x=>x!==id); log(`${nm(id)} left open play`); }); }
   if(what==="look"){ const seed = u.name+"#"+rid(); act(()=>{ if(P(id)) P(id).seed = seed; }); blip(SND_POP); }
 });
 function reserveSlot(id){
@@ -1207,7 +1224,7 @@ function cancelReservation(id){
 }
 function joinOpenPlay(id){
   const p = P(id); if(!p) return;
-  if(!isOpen()){ toast(`Gym is closed. Open play starts ${openLabel()} PH time.`); return; }
+  if(!isOpen()){ toast(`Court is closed. Open play starts ${openLabel()} PH time.`); return; }
   if(S.queue.includes(id) || onCourt(id)>=0) return;
   act(()=>{
     const q = P(id); if(!q || S.queue.includes(id) || onCourt(id)>=0) return;
@@ -1270,7 +1287,7 @@ $("lbody").addEventListener("click", e=>{
 });
 $("lbody").addEventListener("submit", e=>{
   e.preventDefault();
-  if(!READY) return lerr("Connecting to the gym… try again in a second");
+  if(!READY) return lerr("Connecting… try again in a second");
   const pin = $("lPin").value.trim();
   if(loginTab==="staff"){
     if(!S.settings.pin){
@@ -1342,13 +1359,13 @@ function checkOpen(){
           S.queue = res.map(r=>r.id);
           res.forEach(r=>{ S.players[r.id].since = now; });
           S.reservations = S.reservations.filter(r=>r.date>today);
-          log("🔔 The gym is open! Open play has started");
+          log("🔔 The court is open! Open play has started");
           if(res.length) log(`📝 ${res.length} reserved player${res.length>1?"s are":" is"} first in line`);
         }
         autoFill();
       });
     }
-    if(!first){ toast(fresh ? "🔔 The gym is open! Open play has started" : "🔔 Open play is on!"); if(fresh) blip(SND_WIN); }
+    if(!first){ toast(fresh ? "🔔 The court is open! Open play has started" : "🔔 Open play is on!"); if(fresh) blip(SND_WIN); }
   } else if(!first){
     toast(`🌙 Open play is over. Back at ${openLabel()} tomorrow!`);
     act(()=>{ if(S.closedLog!==today){ S.closedLog = today; log("🌙 Open play is over for today. See you tomorrow!"); } });
@@ -1371,14 +1388,14 @@ $("resForm").addEventListener("submit", e=>{
   e.preventDefault(); if(!admin) return;
   const v = $("resIn").value; if(v.trim()){ adminReserve(v); $("resIn").value=""; } $("resIn").focus();
 });
-$("resList").addEventListener("click", e=>{
+$("resList").addEventListener("click", async e=>{
   if(!admin) return;
   const b = e.target.closest("[data-ract]"); if(!b) return;
   const id = b.closest("li").dataset.id;
-  if(!confirm(`Remove ${nm(id)}'s reservation?`)) return;
+  if(!(await confirmBox(`Remove ${nm(id)}'s reservation?`, "Remove"))) return;
   cancelReservation(id);
 });
-$("queue").addEventListener("click", e=>{
+$("queue").addEventListener("click", async e=>{
   if(!admin) return;
   const t = e.target.closest("[data-act]"); if(!t) return;
   const id = t.closest("li").dataset.id, p = P(id); if(!p) return;
@@ -1386,7 +1403,7 @@ $("queue").addEventListener("click", e=>{
   if(what==="roll"){ const seed = p.name+"#"+rid(); blip(SND_POP); act(()=>{ if(P(id)) P(id).seed = seed; }); }
   if(what==="top"){ act(()=>{ if(S.queue.includes(id)) S.queue = [id, ...S.queue.filter(x=>x!==id)]; }); }
   if(what==="rest"){ const r = !p.resting; act(()=>{ const q=P(id); if(!q) return; q.resting = r; if(!r) q.since=Date.now(); autoFill(); }); }
-  if(what==="del"){ if(!confirm(`Remove ${p.name} from the line? Their account and stats are kept.`)) return; act(()=>{ if(!S.queue.includes(id)) return; S.queue = S.queue.filter(x=>x!==id); log(`${nm(id)} left open play`); }); toast(`${p.name} removed from the line`); }
+  if(what==="del"){ if(!(await confirmBox(`Remove ${p.name} from the line? Their account and stats are kept.`, "Remove"))) return; act(()=>{ if(!S.queue.includes(id)) return; S.queue = S.queue.filter(x=>x!==id); log(`${nm(id)} left open play`); }); toast(`${p.name} removed from the line`); }
 });
 ["sOpen","sClose"].forEach(id=>$(id).addEventListener("change", e=>{
   if(!admin || !e.target.value) return;
@@ -1396,7 +1413,7 @@ $("queue").addEventListener("click", e=>{
   wasOpen = null; checkOpen();
 }));
 $("bOpenNow").addEventListener("click", ()=>{ if(!admin) return; const t=phNow().date; act(()=>{ S.forceOpen=t; S.forceClosed=null; }); checkOpen(); });
-$("bCloseNow").addEventListener("click", ()=>{ if(!admin) return; if(!confirm("Close the gym now? No new games will start.")) return; const t=phNow().date; act(()=>{ S.forceClosed=t; S.forceOpen=null; }); checkOpen(); });
+$("bCloseNow").addEventListener("click", async ()=>{ if(!admin) return; if(!(await confirmBox("Close the court now? No new games will start.", "Close"))) return; const t=phNow().date; act(()=>{ S.forceClosed=t; S.forceOpen=null; }); checkOpen(); });
 $("bSched").addEventListener("click", ()=>{ if(!admin) return; act(()=>{ S.forceOpen=null; S.forceClosed=null; }); checkOpen(); toast("Following the schedule again"); });
 ["sAuto","sSound","sWarn","bShuffle","bStats","bClear","sOpen","sClose","bOpenNow","bCloseNow","bSched"].forEach(id=>$(id).addEventListener("click", e=>{ if(!admin){ e.preventDefault(); e.stopImmediatePropagation(); } }, true));
 $("sAuto").addEventListener("change", e=>{ if(!admin) return; const v=e.target.checked; act(()=>{ S.settings.auto=v; autoFill(); }); });
@@ -1407,8 +1424,8 @@ $("bShuffle").addEventListener("click", ()=>{
   act(()=>{ const r = rng(seed); for(let i=S.queue.length-1;i>0;i--){ const j=Math.floor(r()*(i+1)); [S.queue[i],S.queue[j]]=[S.queue[j],S.queue[i]]; } });
   toast("Queue shuffled 🎲");
 });
-$("bStats").addEventListener("click", ()=>{ if(!confirm("Reset everyone's games and wins?")) return; act(()=>{ Object.values(S.players).forEach(p=>{p.games=0;p.wins=0;}); }); });
-$("bClear").addEventListener("click", ()=>{ if(!confirm("Remove all players and end all games?")) return; act(()=>{ const st=S.settings, sd=S.sessionDate; S=defaults(); S.settings=st; S.sessionDate=sd; }); });
+$("bStats").addEventListener("click", async ()=>{ if(!(await confirmBox("Reset everyone's games and wins?", "Reset"))) return; act(()=>{ Object.values(S.players).forEach(p=>{p.games=0;p.wins=0;}); }); });
+$("bClear").addEventListener("click", async ()=>{ if(!(await confirmBox("Remove all players and end all games?", "Clear all"))) return; act(()=>{ const st=S.settings, sd=S.sessionDate; S=defaults(); S.settings=st; S.sessionDate=sd; }); });
 let rz; window.addEventListener("resize", ()=>{ clearTimeout(rz); rz=setTimeout(()=>{ Object.values(L).forEach(e=>{ if(e.seat) e.seat=null; }); assignSeats(); }, 200); });
 
 /* ================= init ================= */
